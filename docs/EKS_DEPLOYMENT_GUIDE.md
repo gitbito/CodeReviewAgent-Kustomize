@@ -66,7 +66,7 @@ The script stops before it changes anything if a placeholder is left or a secret
 ### Installation at a glance
 
 1. [Check the prerequisites](#before-you-begin): tools, cluster add-ons, AWS resources.
-2. [Download the package](#step-1-download-the-package) and verify it.
+2. [Download the package](#step-1-download-the-package).
 3. [Create your overlay](#step-2-create-the-overlay) from the example.
 4. [Provide secrets](#step-3-provide-secrets) in AWS Secrets Manager.
 5. [Configure storage](#step-4-configure-storage) on Amazon EFS and EBS.
@@ -137,7 +137,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 | `kubectl` 1.27 or later | Building and applying the overlay |
 | bash | The package's scripts (bash 3.2, the macOS default, works) |
 | AWS CLI v2 | The IAM roles, the Pod Identity association and the secret |
-| `curl`, `sha256sum` or `shasum`, `gpg`, `tar` | Downloading, verifying and unpacking the package |
+| `curl`, `tar` | Downloading and unpacking the package |
 | `jq` | Reading the license status, and the admin recovery script |
 
 ### Cluster add-ons and AWS resources
@@ -177,7 +177,7 @@ Use amd64 (x86-64) or arm64 (Graviton) nodes. Every image is published for both.
 
 ## Step 1: Download the package
 
-Bito publishes each release on GitHub, in [gitbito/CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases). Every release carries the package, its checksum and a detached signature as release assets. Your Bito contact gives you the version.
+Bito publishes each release on GitHub, in [gitbito/CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases). Every release carries the package as a release asset. Your Bito contact gives you the version.
 
 ### Download
 
@@ -185,23 +185,9 @@ Bito publishes each release on GitHub, in [gitbito/CodeReviewAgent-Kustomize](ht
 VERSION=<VERSION>
 BASE=https://github.com/gitbito/CodeReviewAgent-Kustomize/releases/download/$VERSION
 curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.asc
 ```
 
-You can also download the three files from the release page in a browser. If the machine you install from can't reach GitHub, download them on one that can and copy them over.
-
-### Verify the package
-
-```bash
-sha256sum -c bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
-gpg --verify bito-code-review-agent-kustomize-$VERSION.tar.gz.asc bito-code-review-agent-kustomize-$VERSION.tar.gz
-```
-
-On a Mac without `sha256sum`, use `shasum -a 256 -c` with the same file.
-
-> [!NOTE]
-> You need Bito's public signing key for the signature check. Ask your Bito contact for it.
+You can also download it from the release page in a browser. If the machine you install from can't reach GitHub, download it on one that can and copy it over.
 
 ### Unpack into your Git repository
 

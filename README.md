@@ -53,7 +53,7 @@ Bito's **AI Code Review Agent** reviews your pull requests with the full context
 
 You keep your settings in an overlay in your own Git repository, store credentials in AWS Secrets Manager, and give Bito access to Amazon Bedrock through an IAM role. No access key or password is ever written to your repository.
 
-Each [release](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) carries the package, its checksum and its signature. The [EKS deployment guide](docs/EKS_DEPLOYMENT_GUIDE.md) walks through every step.
+Each [release](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) carries the package. The [EKS deployment guide](docs/EKS_DEPLOYMENT_GUIDE.md) walks through every step.
 
 ### What you deploy
 
@@ -110,7 +110,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | `kubectl` 1.27 or later | Building and applying the overlay |
 | bash | The package's scripts (bash 3.2, the macOS default, works) |
 | AWS CLI v2 | The IAM roles, the Pod Identity association and the secret |
-| `curl`, `sha256sum` or `shasum`, `gpg`, `tar` | Downloading, verifying and unpacking the package |
+| `curl`, `tar` | Downloading and unpacking the package |
 | `jq` | Reading the license status, and the admin recovery script |
 
 ### **Cluster add-ons and AWS resources**
@@ -144,21 +144,17 @@ Each step links to the full instructions in the [EKS deployment guide](docs/EKS_
 
 ### Step 1- Download the package
 
-Download the package, its checksum and its signature from this repository's [Releases](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases), verify them, and unpack the package into your Git repository. Your Bito contact gives you the version.
+Download the package from this repository's [Releases](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) and unpack it into your Git repository. Your Bito contact gives you the version.
 
 ```bash
 VERSION=<VERSION>
 BASE=https://github.com/gitbito/CodeReviewAgent-Kustomize/releases/download/$VERSION
 curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.asc
-sha256sum -c bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
-gpg --verify bito-code-review-agent-kustomize-$VERSION.tar.gz.asc bito-code-review-agent-kustomize-$VERSION.tar.gz
 tar -xzf bito-code-review-agent-kustomize-$VERSION.tar.gz
 cd bito-code-review-agent-kustomize-$VERSION
 ```
 
-On a Mac without `sha256sum`, use `shasum -a 256 -c`. The signature check needs Bito's public signing key: ask your Bito contact for it. More in [Step 1](docs/EKS_DEPLOYMENT_GUIDE.md#step-1-download-the-package).
+More in [Step 1](docs/EKS_DEPLOYMENT_GUIDE.md#step-1-download-the-package).
 
 ### Step 2- Create the overlay
 
