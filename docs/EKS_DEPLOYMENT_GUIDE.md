@@ -36,7 +36,7 @@ Install Bito Code Review Agent on your Amazon EKS cluster from the Kustomize pac
 
 ### What you deploy
 
-Everything runs in one namespace. The examples use `bito`.
+Everything runs in one namespace, `bito`. The IAM trust policies (Steps 3 and 6), the Pod Identity association and the commands in this guide name it. To use another namespace, change it in your overlay's `kustomization.yaml` and in each of those places.
 
 | Workload | Kind | Role |
 |---|---|---|
@@ -148,7 +148,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 | Every install | Permission to create Roles and RoleBindings in the namespace. Bito starts its review Jobs through a Role. | The deploy fails on the Role. |
 | Secrets Manager | External Secrets Operator 0.16.0 or later, watching the namespace | The deploy script stops before applying anything. |
 | EKS Pod Identity | The EKS Pod Identity Agent add-on | Bedrock calls fail. |
-| IRSA, and Secrets Manager | An IAM OIDC provider for the cluster | The roles can't be assumed. |
+| IRSA (for Bedrock, or for the External Secrets Operator) | An IAM OIDC provider for the cluster. Without one, use EKS Pod Identity for Bedrock and **No IAM OIDC provider** in Step 3. | The roles can't be assumed. |
 | Every install | The Amazon EFS CSI driver, an EFS file system with a mount target in every Availability Zone your nodes use, and NFS (TCP 2049) allowed from the nodes | Shared volumes stay Pending or fail to mount. |
 | Every install | The Amazon EBS CSI driver | The database volumes stay Pending. |
 | Every install | An ingress controller or a load balancer, a DNS name and a certificate | Nothing answers on your host. |
@@ -163,7 +163,8 @@ If you restrict outbound traffic, allow:
 | llm-gateway | The Bedrock runtime endpoint of your Region, and the EKS Pod Identity Agent (`169.254.170.23`, port 80) or AWS STS (IRSA) |
 | External Secrets Operator | AWS STS and Secrets Manager in your Region |
 | integration-service and the review Jobs | Your Git server |
-| `embeddings-ollama` | `registry.ollama.ai`, once, to download its model (about 275 MB) |
+
+`embeddings-ollama` needs no outbound access: its image has the embeddings model inside.
 
 The package ships one NetworkPolicy: only llm-gateway may call `embeddings-ollama`.
 
@@ -224,7 +225,7 @@ Your overlay is where all your settings live. Start from the example overlay: it
 cp -r kustomize/overlays/customer-example kustomize/overlays/<SITE>
 ```
 
-Edit only your copy. Commit it to your Git repository: it holds no secret.
+Edit only your copy, and commit it to your Git repository. With Secrets Manager the overlay holds no secret. If you create the Secrets yourself ([Step 3](#step-3-provide-secrets)), first add `kustomize/overlays/<SITE>/secrets/` to your `.gitignore`: `gen-secrets.sh` writes passwords there.
 
 ### Set your host and Region
 
@@ -325,10 +326,10 @@ For every setup except **Create the Secrets yourself**:
    ```bash
    aws secretsmanager create-secret --region <REGION> --name bito-cra/platform \
      --secret-string file://bito-cra-platform.json
-   rm -P bito-cra-platform.json
+   shred -u bito-cra-platform.json 2>/dev/null || rm -P bito-cra-platform.json
    ```
 
-   On Linux, delete it with `shred -u bito-cra-platform.json`.
+   The last line deletes the file on Linux (`shred`) and on macOS (`rm -P`).
 
 <details>
 <summary>Create it in the AWS console instead</summary>
@@ -420,11 +421,11 @@ patches:
 
 The operator signs in with its own pod's credentials, so the overlay needs no role for it.
 
-**You need:** read access to the secret for the operator's own role: `secretsmanager:GetSecretValue` on `bito-cra/platform`, as in the permission policy of the **Secrets Manager** tab.
+**You need:** read access to the secret for the operator's own role: `secretsmanager:GetSecretValue` on `bito-cra/platform`, as in the permission policy of the **Secrets Manager** section.
 
 ##### Add to your overlay
 
-Remove the role patch from the **Secrets Manager** tab, and add:
+Remove the role patch from the **Secrets Manager** section, and add:
 
 `kustomize/overlays/<SITE>/kustomization.yaml`:
 
@@ -447,7 +448,7 @@ Point Bito's six ExternalSecrets at your store, and remove the store and Service
 
 ##### Add to your overlay
 
-Remove the role patch from the **Secrets Manager** tab, and add:
+Remove the role patch from the **Secrets Manager** section, and add:
 
 `kustomize/overlays/<SITE>/kustomization.yaml`:
 
@@ -517,19 +518,25 @@ kubectl create secret generic llm-credentials -n bito \
 scripts/gen-secrets.sh kustomize/overlays/<SITE>
 ```
 
-The last command writes the database passwords and the first administrator's starting password into `secrets/` in your overlay. Back these files up, keep them out of Git, and never generate them again for a running installation.
+The last command writes the database passwords and the first administrator's starting password into `secrets/` in your overlay. Back these files up, and never generate them again for a running installation. Keep them out of Git: add `kustomize/overlays/<SITE>/secrets/` to your `.gitignore`.
 
-Only if you need them:
+The next two Secrets are optional: the deploy and the services work without them. Create one only for the feature that uses it.
 
 ```bash
 kubectl create secret generic license-server-access -n bito \
   --from-literal=access-key="<ACCESS_KEY>"
 
 kubectl create secret generic auth-credentials -n bito \
-  --from-literal=smtp-username="<USER>" --from-literal=smtp-password="<PASSWORD>"
+  --from-literal=smtp-username="<USER>" \
+  --from-literal=smtp-password="<PASSWORD>" \
+  --from-file=smtp-ca.pem=<RELAY_CA_PEM_FILE> \
+  --from-literal=sendgrid-api-key="<SENDGRID_API_KEY>"
 ```
 
-Create `license-server-access` when your license comes from a license server, and `auth-credentials` for an SMTP relay that needs a login (`smtp-username`, `smtp-password`), a private CA (`smtp-ca.pem`) or SendGrid (`sendgrid-api-key`).
+- `license-server-access`: only when your license comes from a license server.
+- `auth-credentials`: only for an email service. Keep the keys you use and leave out the others: `smtp-username` and `smtp-password` for a relay that needs a login, `smtp-ca.pem` for a relay with a private CA, `sendgrid-api-key` for SendGrid.
+
+The CA key is named `smtp-ca.pem` in the Kubernetes Secret, and `smtp-ca-pem` as a property in Secrets Manager.
 
 > [!WARNING]
 > Never change `encryption-key`, `webhook-secret` or `mysql-root-password` after the first install. Bito encrypts stored Git tokens with the first, Git providers sign webhooks with the second, and the database depends on the third.
@@ -821,7 +828,7 @@ Keep `../../components/aws-pod-identity` in `components:`. The overlay names no 
 <details>
 <summary>Create the IAM role and the association</summary>
 
-1. Create the role with this trust policy, and attach the [permission policy](#reference-1):
+1. Create the role with this trust policy, and attach the [permission policy](#bedrock-permission-policy):
 
    ```json
    {
@@ -870,7 +877,7 @@ awsRoleArn=arn:aws:iam::<ACCOUNT_ID>:role/<BEDROCK_ROLE>
 <details>
 <summary>Create the IAM role</summary>
 
-Create the role with this trust policy, and attach the [permission policy](#reference-1):
+Create the role with this trust policy, and attach the [permission policy](#bedrock-permission-policy):
 
 ```json
 {
@@ -889,7 +896,7 @@ Create the role with this trust policy, and attach the [permission policy](#refe
 
 </details>
 
-### Reference
+### Bedrock permission policy
 
 The permission policy, the same for both setups:
 
@@ -956,20 +963,22 @@ Your installation is licensed for one Bito workspace. It either fetches its lice
 licenseWorkspaceId=<WORKSPACE_ID>
 licenseEnvironment=production
 licenseServerUrl=https://license.<YOUR_DOMAIN>
+licenseServerAllowHttp=false
 ```
 
 - Put the access key in Secrets Manager as `license-server-access-key` ([Step 3](#step-3-provide-secrets)).
 - Give the address without a user name or password.
 - If you also run Bito AI Architect, use the same workspace ID for both.
+- The license server must use a certificate from a publicly trusted CA. Private CAs aren't supported.
 
 > [!WARNING]
-> Use an `https://` address. Over `http://` the access key travels unencrypted. To refuse `http://` addresses altogether, set `licenseServerAllowHttp=false`.
+> Use an `https://` address. Over `http://` the access key travels unencrypted. The example sets `licenseServerAllowHttp=false`, so only `https://` addresses are accepted.
 
 **OR**
 
 ##### Activated in the web app
 
-**You need:** your Bito workspace ID, from your Bito contact.
+**You need:** your Bito workspace ID: sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings) and open **Advanced settings**.
 
 `kustomize/overlays/<SITE>/config.env`:
 
@@ -1210,10 +1219,10 @@ Build the overlay on your workstation and check it before you deploy. Nothing he
 ### Check for leftover placeholders
 
 ```bash
-kubectl kustomize kustomize/overlays/<SITE> | grep -n CHANGE_ME
+kubectl kustomize kustomize/overlays/<SITE> | grep -nE 'CHANGE_ME|<[A-Za-z_-]+>'
 ```
 
-No output means every placeholder is filled in. Otherwise each line shows one that is left, usually in `config.env`, `onprem-config.json`, `patches/ingress.yaml` or the role in `kustomization.yaml`.
+No output means every placeholder is filled in, both the package's `CHANGE_ME` values and the `<PLACEHOLDERS>` from this guide's snippets. Otherwise each line shows one that is left, usually in `config.env`, `onprem-config.json`, `patches/ingress.yaml` or the role in `kustomization.yaml`.
 
 ### Review the build
 
@@ -1231,10 +1240,10 @@ Run the deploy script with your overlay. It checks everything first, then applie
 
 Make sure these are in place:
 
-- The secret in Secrets Manager and its IAM role ([Step 3](#step-3-provide-secrets))
-- The External Secrets Operator, the EFS and EBS CSI drivers, and the storage classes ([Step 4](#step-4-configure-storage))
+- The secret in Secrets Manager and its IAM role, or the Secrets you created yourself ([Step 3](#step-3-provide-secrets))
+- The External Secrets Operator (Secrets Manager only), the EFS and EBS CSI drivers, and the storage classes ([Step 4](#step-4-configure-storage))
 - The DNS record and the certificate ([Step 5](#step-5-configure-ingress))
-- The Bedrock role, and its Pod Identity association ([Step 6](#step-6-grant-bedrock-access))
+- The Bedrock role, with its Pod Identity association or its IRSA trust policy ([Step 6](#step-6-grant-bedrock-access))
 - A validated overlay ([Step 8](#step-8-validate-the-overlay))
 
 ### Deploy
@@ -1243,7 +1252,7 @@ Make sure these are in place:
 scripts/kustomize-apply.sh kustomize/overlays/<SITE>
 ```
 
-The first deploy downloads large images, about 1.5 GB for reviews and 4.3 GB for the embeddings model. The script waits up to 15 minutes; to wait longer:
+The first deploy downloads large images, about 1.5 GB for reviews. The script waits up to 15 minutes; to wait longer:
 
 ```bash
 TIMEOUT=20m scripts/kustomize-apply.sh kustomize/overlays/<SITE>
@@ -1284,7 +1293,7 @@ kubectl -n bito get externalsecret
 kubectl -n bito get pods
 ```
 
-All six ExternalSecrets show `SecretSynced` and `True`, and every pod is `Running` and ready.
+With Secrets Manager, all six ExternalSecrets show `SecretSynced` and `True`. Every pod is `Running` and ready.
 
 ### Check Bedrock access
 
@@ -1342,7 +1351,7 @@ Bito creates the account for `adminEmail`. Read the starting password and give i
 kubectl -n bito get secret auth-admin-bootstrap -o jsonpath='{.data.password}' | base64 -d
 ```
 
-They sign in with it within 72 hours and choose their own password.
+They sign in with it within 72 hours and choose their own password. If the 72 hours pass, restore access with `scripts/admin-recovery.sh` ([Restore administrator access](#restore-administrator-access)).
 
 **OR**
 
@@ -1391,7 +1400,7 @@ A `cra-review-<id>` Job appears and turns Complete when the comments are posted.
 
 ## Container images
 
-The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, plus MySQL, Redis, Apache Kafka, Qdrant, busybox and Ollama. `VERSION` lists each one with its tag.
+The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. `VERSION` lists each one with its tag.
 
 ### Choose your setup
 
@@ -1446,7 +1455,7 @@ Every image is published for amd64 and arm64. When you copy images, keep both ar
 
 ### Embeddings model
 
-The `embeddings-ollama` pod downloads its model (about 275 MB) from `registry.ollama.ai` the first time it starts.
+The `self-hosted-embeddings` component runs `bitoai/ollama-nomic`: Ollama with the embeddings model inside. It downloads nothing when it starts, so it also works in a cluster without internet access. Copy and map it like the other Bito images (`- name: docker.io/bitoai/ollama-nomic`).
 
 ## Settings reference
 
@@ -1603,7 +1612,18 @@ It prints `"released":true`. Then remove Bito:
 kubectl delete -k kustomize/overlays/<SITE>
 ```
 
-The volumes are deleted with their claims unless your storage classes keep them ([Step 4](#step-4-configure-storage)). The Kubernetes Secrets stay.
+What remains afterwards:
+
+- **Database volumes stay.** Kubernetes keeps the claims of the MySQL, Redis, Kafka and Qdrant StatefulSets, with their data. A reinstall reuses them, so it needs the same secret values: new database passwords would lock the services out.
+- **Secrets:** the ones the External Secrets Operator created are deleted with their ExternalSecrets. The ones you created yourself stay.
+- The secret in Secrets Manager stays.
+
+For a clean removal, delete the remaining claims too. Whether their data is deleted depends on your storage classes' reclaim policy ([Step 4](#step-4-configure-storage)):
+
+```bash
+kubectl -n bito get pvc
+kubectl -n bito delete pvc --all
+```
 
 ## Troubleshooting
 
@@ -1614,7 +1634,7 @@ Find the symptom, check the likely cause, and use the command or page in the las
 | Symptom | Likely cause | Check |
 |---|---|---|
 | Deploy stops: `CHANGE_ME placeholders left` | A value isn't filled in | The lines the script prints; [Step 8](#step-8-validate-the-overlay) |
-| Deploy stops: `key ... of Secret ...: not provided by the overlay` | The Bedrock component (`aws-pod-identity` or `aws-iam-role`) or another component is missing from the overlay | [Choose your options](#overview) |
+| Deploy stops: `key ... of Secret ...: not provided by the overlay` | The Bedrock component (`aws-pod-identity` or `aws-iam-role`) or another component is missing from the overlay | [Choose your options](#choose-your-options) |
 | Deploy stops: `External Secrets Operator is not installed` | The operator is missing, or older than 0.16 | `kubectl get crd externalsecrets.external-secrets.io` |
 | Deploy stops: `adminRecovery` refused | It must be empty or a whole number from 1 to 999999 | `config.env` |
 | ExternalSecret not ready: `secret does not exist at provider` | Wrong secret name or Region | `kubectl -n bito describe externalsecret <name>` |
@@ -1638,7 +1658,7 @@ Find the symptom, check the likely cause, and use the command or page in the las
 | Bedrock calls fail with access denied | The Pod Identity association is missing, the trust policy is wrong, or a model isn't allowed by the permission policy | `kubectl -n bito logs deploy/llm-gateway` |
 | llm-gateway shows no `bedrock` provider | The association was created after the pod started | Restart llm-gateway ([Step 6](#step-6-grant-bedrock-access)) |
 | Pods crash with `exec format error` | A copied image lacks your nodes' architecture | [Container images](#container-images) |
-| Embedding calls fail with 502 | `embeddings-ollama` isn't running, or couldn't download its model | `kubectl -n bito logs deploy/embeddings-ollama` |
+| Embedding calls fail with 502 | `embeddings-ollama` isn't ready, for example its image couldn't be pulled | `kubectl -n bito describe pod -l app=embeddings-ollama`, `kubectl -n bito logs deploy/embeddings-ollama` |
 
 ### Reviews and webhooks
 
@@ -1665,4 +1685,3 @@ Find the symptom, check the likely cause, and use the command or page in the las
 |---|---|
 | Node architecture | The images are published for arm64 (Graviton), but Bito has validated this release on amd64 nodes only. |
 | Pod Security | The pods meet the `baseline` level, not `restricted`. |
-| Embeddings model | The embeddings model is downloaded from `registry.ollama.ai` the first time its pod starts. |

@@ -57,7 +57,7 @@ Each [release](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) ca
 
 ### What you deploy
 
-Everything runs in one namespace. The examples use `bito`.
+Everything runs in one namespace, `bito`. To use another one, see [What you deploy](docs/EKS_DEPLOYMENT_GUIDE.md#what-you-deploy).
 
 | Workload | Kind | Role |
 |---|---|---|
@@ -120,7 +120,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | Every install | Permission to create Roles and RoleBindings in the namespace |
 | Secrets Manager | External Secrets Operator 0.16.0 or later |
 | EKS Pod Identity | The EKS Pod Identity Agent add-on |
-| IRSA, and Secrets Manager | An IAM OIDC provider for the cluster |
+| IRSA (for Bedrock, or for the External Secrets Operator) | An IAM OIDC provider for the cluster. Without one, use EKS Pod Identity |
 | Every install | The Amazon EFS CSI driver and an EFS file system, and the Amazon EBS CSI driver |
 | Every install | An ingress controller or a load balancer, a DNS name and a certificate |
 
@@ -132,7 +132,6 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | `llm-gateway` | The Bedrock runtime endpoint of your Region, and the EKS Pod Identity Agent or AWS STS |
 | External Secrets Operator | AWS STS and Secrets Manager in your Region |
 | `integration-service` and the review Jobs | Your Git server |
-| `embeddings-ollama` | `registry.ollama.ai`, once, to download its model (about 275 MB) |
 
 * * *
 
@@ -142,7 +141,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 
 Each step links to the full instructions in the [EKS deployment guide](docs/EKS_DEPLOYMENT_GUIDE.md).
 
-### Step 1- Download the package
+### Step 1: Download the package
 
 Download the package from this repository's [Releases](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) and unpack it into your Git repository. Your Bito contact gives you the version.
 
@@ -156,7 +155,7 @@ cd bito-code-review-agent-kustomize-$VERSION
 
 More in [Step 1](docs/EKS_DEPLOYMENT_GUIDE.md#step-1-download-the-package).
 
-### Step 2- Create the overlay
+### Step 2: Create the overlay
 
 Copy the example overlay, then set your host and Region in its `config.env` and `onprem-config.json`.
 
@@ -166,7 +165,7 @@ cp -r kustomize/overlays/customer-example kustomize/overlays/<SITE>
 
 More in [Step 2](docs/EKS_DEPLOYMENT_GUIDE.md#step-2-create-the-overlay).
 
-### Step 3- Provide secrets
+### Step 3: Provide secrets
 
 Generate the secret's values, add the ones only you have, and create the secret `bito-cra/platform` in AWS Secrets Manager. Then set the role the External Secrets Operator uses in your overlay.
 
@@ -176,31 +175,31 @@ scripts/gen-secrets.sh --aws-secret bito-cra-platform.json
 
 Clusters without an IAM OIDC provider, an existing ClusterSecretStore, and Secrets you create yourself are covered in [Step 3](docs/EKS_DEPLOYMENT_GUIDE.md#step-3-provide-secrets).
 
-### Step 4- Configure storage
+### Step 4: Configure storage
 
 Create an EFS storage class `efs-sc` for the shared volumes and an EBS storage class `gp3` for the databases. See [Step 4](docs/EKS_DEPLOYMENT_GUIDE.md#step-4-configure-storage).
 
-### Step 5- Configure ingress
+### Step 5: Configure ingress
 
 Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress controller, your own route or a load balancer, and create the DNS record and certificate. See [Step 5](docs/EKS_DEPLOYMENT_GUIDE.md#step-5-configure-ingress).
 
-### Step 6- Grant Bedrock access
+### Step 6: Grant Bedrock access
 
 Create the IAM role llm-gateway uses for Amazon Bedrock, with EKS Pod Identity or IRSA. See [Step 6](docs/EKS_DEPLOYMENT_GUIDE.md#step-6-grant-bedrock-access).
 
-### Step 7- Configuration settings
+### Step 7: Configuration settings
 
 Set the license and the first administrator in `config.env` before the first deploy, and optionally the email service, models, node placement and resources. See [Step 7](docs/EKS_DEPLOYMENT_GUIDE.md#step-7-configuration-settings).
 
-### Step 8- Validate the overlay
+### Step 8: Validate the overlay
 
 ```bash
-kubectl kustomize kustomize/overlays/<SITE> | grep -n CHANGE_ME
+kubectl kustomize kustomize/overlays/<SITE> | grep -nE 'CHANGE_ME|<[A-Za-z_-]+>'
 ```
 
 No output means every placeholder is filled in. See [Step 8](docs/EKS_DEPLOYMENT_GUIDE.md#step-8-validate-the-overlay).
 
-### Step 9- Deploy
+### Step 9: Deploy
 
 ```bash
 scripts/kustomize-apply.sh kustomize/overlays/<SITE>
@@ -208,7 +207,7 @@ scripts/kustomize-apply.sh kustomize/overlays/<SITE>
 
 The script checks the overlay, applies it, and waits until every service is running. See [Step 9](docs/EKS_DEPLOYMENT_GUIDE.md#step-9-deploy).
 
-### Step 10- Verify the deployment
+### Step 10: Verify the deployment
 
 ```bash
 kubectl -n bito get externalsecret
@@ -216,9 +215,9 @@ kubectl -n bito get pods
 curl -sS https://<HOST>/auth/api/license/status | jq '{state, usable, reason, source, workspace_id, admin_email}'
 ```
 
-All six ExternalSecrets are synced and every pod is running. See [Step 10](docs/EKS_DEPLOYMENT_GUIDE.md#step-10-verify-the-deployment).
+With Secrets Manager, all six ExternalSecrets are synced. Every pod is running. See [Step 10](docs/EKS_DEPLOYMENT_GUIDE.md#step-10-verify-the-deployment).
 
-### Step 11- Configure the platform
+### Step 11: Configure the platform
 
 Open `https://<HOST>`, license the installation ([Licensing](#4-licensing)), sign in as the administrator, connect your Git provider, and open a pull request to see your first review. See [Step 11](docs/EKS_DEPLOYMENT_GUIDE.md#step-11-configure-the-platform).
 
@@ -260,7 +259,7 @@ More in [License](docs/EKS_DEPLOYMENT_GUIDE.md#license).
 
 ## 5. Container images
 
-The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, plus MySQL, Redis, Apache Kafka, Qdrant, busybox and Ollama. The package's `VERSION` file lists each one with its tag. To run them from your own registry, copy them with all their architectures and add an `images:` entry for each to your overlay. See [Container images](docs/EKS_DEPLOYMENT_GUIDE.md#container-images).
+The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. The package's `VERSION` file lists each one with its tag. To run them from your own registry, copy them with all their architectures and add an `images:` entry for each to your overlay. See [Container images](docs/EKS_DEPLOYMENT_GUIDE.md#container-images).
 
 * * *
 
@@ -303,7 +302,6 @@ The guide's [Troubleshooting](docs/EKS_DEPLOYMENT_GUIDE.md#troubleshooting) list
 |---|---|
 | Node architecture | The images are published for arm64 (Graviton), but Bito has validated this release on amd64 nodes only. |
 | Pod Security | The pods meet the `baseline` level, not `restricted`. |
-| Embeddings model | The embeddings model is downloaded from `registry.ollama.ai` the first time its pod starts. |
 
 * * *
 
