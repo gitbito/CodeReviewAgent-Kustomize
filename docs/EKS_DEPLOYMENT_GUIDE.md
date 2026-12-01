@@ -177,13 +177,9 @@ Use amd64 (x86-64) or arm64 (Graviton) nodes. Every image is published for both.
 
 ## Step 1: Download the package
 
-Bito publishes one package per release, with a checksum and a detached signature. Your Bito contact gives you the version. The same files are on GitHub and on Bito's download site: use the one your network allows.
+Bito publishes each release on GitHub, in [gitbito/CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases). Every release carries the package, its checksum and a detached signature as release assets. Your Bito contact gives you the version.
 
 ### Download
-
-#### GitHub Releases
-
-Each release of [gitbito/CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize/releases) carries the package, its checksum and its signature as release assets.
 
 ```bash
 VERSION=<VERSION>
@@ -193,23 +189,7 @@ curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
 curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.asc
 ```
 
-You can also download the three files from the release page in a browser.
-
-**OR**
-
-#### Bito download site
-
-Packages are published under `https://kustomize.bito.ai/code-review-agent/<VERSION>/`.
-
-```bash
-VERSION=<VERSION>
-BASE=https://kustomize.bito.ai/code-review-agent/$VERSION
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.sha256
-curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.asc
-```
-
-If the cluster's network can reach neither, download the files on a machine that can and copy them over.
+You can also download the three files from the release page in a browser. If the machine you install from can't reach GitHub, download them on one that can and copy them over.
 
 ### Verify the package
 
