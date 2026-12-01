@@ -98,7 +98,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 
 | Item | Requirement |
 |---|---|
-| Kubernetes | 1.28 or later |
+| Cluster | Amazon EKS |
 | Nodes | amd64 (x86-64) or arm64 (Graviton). Every image is published for both; Bito has validated this release on amd64. |
 | Capacity | About 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time |
 | Pod Security | The namespace must allow the `baseline` level |
@@ -107,7 +107,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 
 | Tool | Used for |
 |---|---|
-| `kubectl` 1.27 or later | Building and applying the overlay |
+| `kubectl` 1.31 or later | Building and applying the overlay |
 | bash | The package's scripts (bash 3.2, the macOS default, works) |
 | AWS CLI v2 | The IAM roles, the Pod Identity association and the secret |
 | `curl`, `tar` | Downloading and unpacking the package |

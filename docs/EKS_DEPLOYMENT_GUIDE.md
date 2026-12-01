@@ -134,7 +134,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 
 | Tool | Used for |
 |---|---|
-| `kubectl` 1.27 or later | Building and applying the overlay |
+| `kubectl` 1.31 or later | Building and applying the overlay |
 | bash | The package's scripts (bash 3.2, the macOS default, works) |
 | AWS CLI v2 | The IAM roles, the Pod Identity association and the secret |
 | `curl`, `tar` | Downloading and unpacking the package |
@@ -144,7 +144,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 
 | Needed when you use | Install or create | If it is missing |
 |---|---|---|
-| Every install | Kubernetes 1.28 or later, with about 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time | Pods stay Pending. |
+| Every install | An Amazon EKS cluster with about 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time | Pods stay Pending. |
 | Every install | Permission to create Roles and RoleBindings in the namespace. Bito starts its review Jobs through a Role. | The deploy fails on the Role. |
 | Secrets Manager | External Secrets Operator 0.16.0 or later, watching the namespace | The deploy script stops before applying anything. |
 | EKS Pod Identity | The EKS Pod Identity Agent add-on | Bedrock calls fail. |
