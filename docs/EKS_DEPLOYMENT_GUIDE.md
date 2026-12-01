@@ -15,7 +15,7 @@ Install Bito Code Review Agent on Amazon EKS from the Kustomize package, step by
 - [Step 7: Configuration settings](#step-7-configuration-settings)
   - [License](#license)
   - [First administrator](#first-administrator)
-  - [Email](#email)
+  - [Email service](#email-service)
   - [Models](#models)
   - [Node placement](#node-placement)
   - [Resources](#resources)
@@ -72,7 +72,7 @@ The script stops before it changes anything if a placeholder is left or a secret
 5. [Configure storage](#step-4-configure-storage) on Amazon EFS and EBS.
 6. [Configure ingress](#step-5-configure-ingress), DNS and TLS.
 7. [Grant Bedrock access](#step-6-grant-bedrock-access) through an IAM role.
-8. [Change configuration settings](#step-7-configuration-settings): license, first administrator, email, models.
+8. [Change configuration settings](#step-7-configuration-settings): license, first administrator, email service, models.
 9. [Validate the overlay](#step-8-validate-the-overlay).
 10. [Deploy](#step-9-deploy).
 11. [Verify the deployment](#step-10-verify-the-deployment).
@@ -87,9 +87,9 @@ Decide these before you start. The example overlay is already set up for the def
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity | [Grant Bedrock access](#step-6-grant-bedrock-access) |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager | [Provide secrets](#step-3-provide-secrets) |
 | Ingress | Your ingress controller, your own route, or a load balancer without an ingress controller | Your ingress controller | [Configure ingress](#step-5-configure-ingress) |
-| License | Activated in the web app with a key from Bito, or fetched from your Bito license server | Activated in the web app | [License](#license) |
+| License | Fetched from your Bito license server, or activated in the web app with a key from Bito | Activated in the web app | [License](#license) |
 | First administrator | A named address, or the first person to sign in with an emailed code | A named address | [First administrator](#first-administrator) |
-| Email | None, your SMTP relay, or SendGrid | None | [Email](#email) |
+| Email service | None, your SMTP relay, or SendGrid | None | [Email service](#email-service) |
 | Images | Docker Hub, or your own registry | Docker Hub | [Container images](#container-images) |
 
 > [!TIP]
@@ -194,6 +194,8 @@ curl -fLO $BASE/bito-code-review-agent-kustomize-$VERSION.tar.gz.asc
 ```
 
 You can also download the three files from the release page in a browser.
+
+**OR**
 
 #### Bito download site
 
@@ -316,7 +318,7 @@ components:
 
 | File | What you set | Step |
 |---|---|---|
-| `config.env` | Host, Region, license, first administrator, email, models | This step, [Step 7](#step-7-configuration-settings) |
+| `config.env` | Host, Region, license, first administrator, email service, models | This step, [Step 7](#step-7-configuration-settings) |
 | `onprem-config.json` | Your host, for the web app | This step |
 | `kustomization.yaml` | The role the External Secrets Operator uses; the Bedrock component | [Step 3](#step-3-provide-secrets), [Step 6](#step-6-grant-bedrock-access) |
 | `patches/storage-rwx.yaml` | Only if your EFS storage class has another name, or for other sizes | [Step 4](#step-4-configure-storage) |
@@ -349,7 +351,7 @@ For every setup except **Create the Secrets yourself**:
 2. Fill in the values only you have, and leave the others as they are:
 
    - `license-server-access-key`: only if your license comes from a Bito license server ([License](#license))
-   - `smtp-username`, `smtp-password`, `smtp-ca-pem`: only for an SMTP relay that needs a login or uses a private CA ([Email](#email)). Write the PEM with `\n` line breaks.
+   - `smtp-username`, `smtp-password`, `smtp-ca-pem`: only for an SMTP relay that needs a login or uses a private CA ([Email service](#email-service)). Write the PEM with `\n` line breaks.
    - `sendgrid-api-key`: only with SendGrid
 
 3. Create the secret, then delete the file:
@@ -446,6 +448,8 @@ patches:
 
 </details>
 
+**OR**
+
 #### No IAM OIDC provider
 
 The operator signs in with its own pod's credentials, so the overlay needs no role for it.
@@ -468,6 +472,8 @@ patches:
 
 > [!NOTE]
 > The operator's own credentials then serve every SecretStore in the cluster that has no sign-in of its own.
+
+**OR**
 
 #### Your ClusterSecretStore
 
@@ -499,6 +505,8 @@ patches:
       kind: ServiceAccount
       metadata: {name: bito-external-secrets}
 ```
+
+**OR**
 
 #### Create the Secrets yourself
 
@@ -723,6 +731,8 @@ Delete the `tls:` block in `patches/ingress.yaml`, and the `spec.tls.0.hosts.0` 
 
 </details>
 
+**OR**
+
 #### Your own route
 
 Remove the package's Ingress and point your route at `web-ui`, port 80.
@@ -742,6 +752,8 @@ patches:
       metadata:
         name: web-ui-ingress
 ```
+
+**OR**
 
 #### Load balancer
 
@@ -873,6 +885,8 @@ Keep `../../components/aws-pod-identity` in `components:`. The overlay names no 
 > kubectl -n bito rollout restart deployment/llm-gateway
 > ```
 
+**OR**
+
 #### IRSA
 
 **You need:** the role's ARN.
@@ -946,7 +960,7 @@ Edit `config.env` and deploy again. The services that use a changed setting rest
 |---|---|---|
 | [License](#license) | Your licensed workspace, and your license server if you use one | Required, before the first deploy |
 | [First administrator](#first-administrator) | Who becomes the first administrator | Before the first deploy |
-| [Email](#email) | Sign-in codes and invitations by email | Optional |
+| [Email service](#email-service) | Sign-in codes and invitations by email | Optional |
 | [Models](#models) | The Bedrock models reviews use | Optional: the package sets them |
 | [Node placement](#node-placement) | Dedicated node groups for Bito and for reviews | Optional |
 | [Resources](#resources) | Review size, service CPU and memory, volume sizes | Optional |
@@ -955,30 +969,16 @@ Every key, with its default, is in the [Settings reference](#settings-reference)
 
 ### License
 
-Your installation is licensed for one Bito workspace. An administrator either pastes the license key in the web app, or the installation fetches it from your Bito license server.
+Your installation is licensed for one Bito workspace. It either fetches its license from your Bito license server, or an administrator pastes a license key in the web app.
 
 #### Choose your setup
 
 | Your environment | Setup |
 |---|---|
-| Bito sends you a license key, which you paste in the web app. | **Activated in the web app** |
 | Your organization runs a Bito license server. | **License server** |
+| Bito sends you a license key, which you paste in the web app. | **Activated in the web app** |
 
 #### Add it to your overlay
-
-##### Activated in the web app
-
-**You need:** your Bito workspace ID, from your Bito contact.
-
-`kustomize/overlays/<SITE>/config.env`:
-
-```bash
-licenseWorkspaceId=<WORKSPACE_ID>
-licenseEnvironment=production
-licenseServerUrl=
-```
-
-You activate the license after deploying ([Step 11](#step-11-configure-the-platform)).
 
 ##### License server
 
@@ -1019,6 +1019,22 @@ licenseServerCaFile=/etc/bito/license-server-ca/ca.crt
 > [!WARNING]
 > Use an `https://` address. Over `http://` the access key travels unencrypted. To refuse `http://` addresses altogether, set `licenseServerAllowHttp=false`.
 
+**OR**
+
+##### Activated in the web app
+
+**You need:** your Bito workspace ID, from your Bito contact.
+
+`kustomize/overlays/<SITE>/config.env`:
+
+```bash
+licenseWorkspaceId=<WORKSPACE_ID>
+licenseEnvironment=production
+licenseServerUrl=
+```
+
+You activate the license after deploying ([Step 11](#step-11-configure-the-platform)).
+
 #### Reference
 
 | Setting | Value | When |
@@ -1037,8 +1053,8 @@ Once the installation is licensed, Bito creates its first administrator. Decide 
 
 | Your environment | Setup |
 |---|---|
-| You know who will administer Bito. Recommended, and the simplest way without email. | **Named administrator** |
-| Email is set up, and the first person to sign in should become the administrator. | **First to sign in** |
+| You know who will administer Bito. Recommended, and the simplest way without an email service. | **Named administrator** |
+| An email service is set up, and the first person to sign in should become the administrator. | **With an email service** |
 
 #### Add it to your overlay
 
@@ -1052,11 +1068,13 @@ adminEmail=<ADMIN_EMAIL>
 
 One address. Their starting password is `admin-bootstrap-password` in Secrets Manager ([Step 3](#step-3-provide-secrets)); you hand it to them after deploying ([Step 11](#step-11-configure-the-platform)). Nobody else can become administrator in the meantime.
 
-##### First to sign in
+**OR**
 
-Leave `adminEmail` empty and set up [Email](#email). The first person to confirm a code sent to their address becomes the administrator, so sign in yourself before you share the address.
+##### With an email service
 
-With neither email nor `adminEmail`, you create the administrator with a command after deploying ([Step 11](#step-11-configure-the-platform)).
+If an email service is set up ([Email service](#email-service)), you can leave `adminEmail` empty. The first person to confirm a code sent to their address becomes the administrator, so sign in yourself before you share the address.
+
+With neither an email service nor `adminEmail`, you create the administrator with a command after deploying ([Step 11](#step-11-configure-the-platform)).
 
 #### Reference
 
@@ -1065,23 +1083,25 @@ With neither email nor `adminEmail`, you create the administrator with a command
 | `adminEmail` | The first administrator's address, one address |
 | `adminRecovery` | Leave empty. Used only to restore administrator access ([Day-2 operations](#day-2-operations)). |
 
-### Email
+### Email service
 
-With email, Bito sends sign-in codes and invitations. Without it, users sign in with a password, and the administrator gives each new member a temporary one.
+With an email service, Bito sends sign-in codes and invitations by email. Without one, users sign in with a password, and the administrator gives each new member a temporary one.
 
 #### Choose your setup
 
 | Your environment | Setup |
 |---|---|
-| No mail service for Bito | **No email** |
+| No email service for Bito | **No email service** |
 | Your own SMTP relay | **SMTP relay** |
 | SendGrid, with a key from Bito | **SendGrid** |
 
 #### Add it to your overlay
 
-##### No email
+##### No email service
 
 Leave `smtpHost` empty, and name the first administrator ([First administrator](#first-administrator)).
+
+**OR**
 
 ##### SMTP relay
 
@@ -1094,6 +1114,8 @@ smtpFrom=Bito <bito@<YOUR_DOMAIN>>
 ```
 
 If the relay needs a login or uses a private CA, put `smtp-username`, `smtp-password` and `smtp-ca-pem` in Secrets Manager ([Step 3](#step-3-provide-secrets)).
+
+**OR**
 
 ##### SendGrid
 
@@ -1182,6 +1204,8 @@ Places every Bito service, database and Job on the node group you choose.
 
 > [!IMPORTANT]
 > Give this node group nodes in the Availability Zones of the database volumes ([Step 4](#step-4-configure-storage)).
+
+**OR**
 
 ##### Reviews
 
@@ -1345,15 +1369,17 @@ License the installation, sign in as the administrator, and connect your Git pro
 
 Open `https://<HOST>`. While the installation has no license, the web app opens on the license screen, without sign-in.
 
+#### License server
+
+The installation fetches its license when it starts; there's no activation screen. If the fetch fails, the license screen says why, for example "No free installation slot on the license server". Fix that on the license server, then press **Fetch license**.
+
+**OR**
+
 #### Activated in the web app
 
 1. Copy the activation code the license screen shows.
 2. Send it to your Bito contact.
 3. Paste the license key they send back.
-
-#### License server
-
-The installation fetches its license when it starts; there's no activation screen. If the fetch fails, the license screen says why, for example "No free installation slot on the license server". Fix that on the license server, then press **Fetch license**.
 
 This prints `true` once the installation is licensed:
 
@@ -1373,11 +1399,15 @@ kubectl -n bito get secret auth-admin-bootstrap -o jsonpath='{.data.password}' |
 
 They sign in with it within 72 hours and choose their own password.
 
-#### First to sign in
+**OR**
 
-Sign in right away as the person who should be the administrator, before you share the address. The first person to confirm an emailed code becomes the administrator.
+#### With an email service
 
-#### No email, no named administrator
+If an email service is set up, sign in right away as the person who should be the administrator, before you share the address. The first person to confirm an emailed code becomes the administrator.
+
+**OR**
+
+#### No email service and no named administrator
 
 Create the administrator with this command. It prints a temporary password once, and refuses if an administrator already exists:
 
@@ -1403,7 +1433,7 @@ The log line says why, for example an empty `adminEmail` or a starting password 
 ### Connect your Git provider
 
 1. Connect GitHub Enterprise, GitLab or Bitbucket with an access token. Bito registers its webhooks at your `integrationBaseUrl`.
-2. Add your team on the Members page. With email, members get an invitation. Without email, Bito shows a temporary password for each new member once; share it with them.
+2. Add your team on the Members page. With an email service, members get an invitation by email. Without one, Bito shows a temporary password for each new member once; share it with them.
 3. Open a pull request. Bito posts its review as comments.
 
 To watch the review run:
@@ -1432,6 +1462,8 @@ The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, pl
 
 Nothing to change. Docker Hub needs no login for these images.
 
+**OR**
+
 #### Your own registry
 
 <details>
@@ -1456,6 +1488,8 @@ images:
 ```
 
 Nodes pull from ECR in the same account with their own role.
+
+**OR**
 
 #### Registry with a login
 
@@ -1492,11 +1526,11 @@ The keys of your overlay's `config.env`.
 | `modelProvider`, `modelSummary`, `modelReview`, `modelCoordinator`, `modelWorker`, `modelRescue`, `modelGate` | set by the package | The review models ([Models](#models)) |
 | `modelGatewayDefault`, `modelLearnedRules`, `modelAdaptiveLearning`, `modelSecurityScan`, `modelCodeAnalysis`, `modelCustomGuidelines`, `modelPrChecks`, `modelDedupe`, `modelFindingCleanup` | empty | A model for one feature. Empty: the feature's default. |
 
-### License, administrator and email
+### License, administrator and email service
 
 - [License](#license): `licenseWorkspaceId`, `licenseEnvironment`, `licenseServerUrl`, `licenseServerCaFile`, `licenseServerAllowHttp`
 - [First administrator](#first-administrator): `adminEmail`, `adminRecovery`
-- [Email](#email): `smtpHost`, `smtpPort`, `smtpFrom`, `smtpFromName`, `smtpTlsMode`, `smtpTimeout`, `sendgridFromEmail`, `sendgridFromName`
+- [Email service](#email-service): `smtpHost`, `smtpPort`, `smtpFrom`, `smtpFromName`, `smtpTlsMode`, `smtpTimeout`, `sendgridFromEmail`, `sendgridFromName`
 
 ## Validated configuration
 
@@ -1579,19 +1613,21 @@ If you deploy before the new password reaches the cluster, the old password is u
 
 </details>
 
-### Change the email settings
+### Change the email service settings
 
 Sender and relay settings: edit `config.env` and deploy again. SMTP login, CA or SendGrid key: change it in Secrets Manager as in [Rotate a secret](#rotate-a-secret).
 
 ### Renew the license
 
-#### Activated in the web app
-
-In **Workspace Settings → License**, an administrator chooses **Request renewal**, which emails Bito support the activation code, then **Renew license** to paste the new key.
-
 #### License server
 
 Your license server's administrator loads the renewed key there. Then an administrator chooses **Refresh license** in **Workspace Settings → License**.
+
+**OR**
+
+#### Activated in the web app
+
+In **Workspace Settings → License**, an administrator chooses **Request renewal**, which emails Bito support the activation code, then **Renew license** to paste the new key.
 
 Before the end date, administrators see a notice. After it, a grace period follows with a banner; then sign-in, reviews and integrations stop until the license is renewed.
 

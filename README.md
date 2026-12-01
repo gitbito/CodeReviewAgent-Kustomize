@@ -81,9 +81,9 @@ Decide these before you start. The example overlay in the package is already set
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager |
 | Ingress | Your ingress controller, your own route, or a load balancer without an ingress controller | Your ingress controller |
-| License | Activated in the web app with a key from Bito, or fetched from your Bito License Server | Activated in the web app |
+| License | Fetched from your Bito License Server, or activated in the web app with a key from Bito | Activated in the web app |
 | First administrator | A named address, or the first person to sign in with an emailed code | A named address |
-| Email | None, your SMTP relay, or SendGrid | None |
+| Email service | None, your SMTP relay, or SendGrid | None |
 | Images | Docker Hub, or your own registry | Docker Hub |
 
 * * *
@@ -194,7 +194,7 @@ Create the IAM role llm-gateway uses for Amazon Bedrock, with EKS Pod Identity o
 
 ### Step 7- Configuration settings
 
-Set the license and the first administrator in `config.env` before the first deploy, and optionally email, models, node placement and resources. See [Step 7](docs/EKS_DEPLOYMENT_GUIDE.md#step-7-configuration-settings).
+Set the license and the first administrator in `config.env` before the first deploy, and optionally the email service, models, node placement and resources. See [Step 7](docs/EKS_DEPLOYMENT_GUIDE.md#step-7-configuration-settings).
 
 ### Step 8- Validate the overlay
 
@@ -236,8 +236,8 @@ Your installation is licensed for one Bito workspace. It gets its license in one
 
 | Option | How it works |
 |---|---|
-| **Activated in the web app** (default) | The license screen shows an activation code. Send it to your Bito contact and paste the key they send back. |
 | **From your Bito License Server** | The installation fetches its license when it starts. Install the **[Bito License Server](https://github.com/gitbito/bito-license-kustomize)** first. |
+| **Activated in the web app** (default) | The license screen shows an activation code. Send it to your Bito contact and paste the key they send back. |
 
 The settings go in your overlay's `config.env`:
 
