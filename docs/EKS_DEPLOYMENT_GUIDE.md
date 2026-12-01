@@ -962,26 +962,6 @@ licenseServerUrl=https://license.<YOUR_DOMAIN>
 - Give the address without a user name or password.
 - If you also run Bito AI Architect, use the same workspace ID for both.
 
-<details>
-<summary>License server with a certificate from a private CA</summary>
-
-Create a ConfigMap with your CA before you deploy:
-
-```bash
-kubectl create namespace bito --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n bito create configmap license-server-ca --from-file=ca.crt=<your-ca.pem>
-```
-
-Then add to `config.env`:
-
-`kustomize/overlays/<SITE>/config.env`:
-
-```bash
-licenseServerCaFile=/etc/bito/license-server-ca/ca.crt
-```
-
-</details>
-
 > [!WARNING]
 > Use an `https://` address. Over `http://` the access key travels unencrypted. To refuse `http://` addresses altogether, set `licenseServerAllowHttp=false`.
 
@@ -1008,7 +988,6 @@ You activate the license after deploying ([Step 11](#step-11-configure-the-platf
 | `licenseWorkspaceId` | Your Bito workspace ID (digits) | Always |
 | `licenseEnvironment` | `production` | Always |
 | `licenseServerUrl` | Your license server's address | License server only. Empty: activated in the web app. |
-| `licenseServerCaFile` | `/etc/bito/license-server-ca/ca.crt` | License server with a private CA |
 | `licenseServerAllowHttp` | `true` (default) or `false` to accept only `https://` | License server only |
 
 ### First administrator
@@ -1494,7 +1473,7 @@ The keys of your overlay's `config.env`.
 
 ### License, administrator and email service
 
-- [License](#license): `licenseWorkspaceId`, `licenseEnvironment`, `licenseServerUrl`, `licenseServerCaFile`, `licenseServerAllowHttp`
+- [License](#license): `licenseWorkspaceId`, `licenseEnvironment`, `licenseServerUrl`, `licenseServerAllowHttp`
 - [First administrator](#first-administrator): `adminEmail`, `adminRecovery`
 - [Email service](#email-service): `smtpHost`, `smtpPort`, `smtpFrom`, `smtpFromName`, `smtpTlsMode`, `smtpTimeout`, `sendgridFromEmail`, `sendgridFromName`
 
@@ -1675,7 +1654,7 @@ Find the symptom, check the likely cause, and use the command or page in the las
 |---|---|---|
 | License key refused, or the license status shows another `workspace_id` | The key is for another workspace, or `licenseWorkspaceId` changed after the first deploy. The installation keeps its first workspace ID. | `curl https://<HOST>/auth/api/license/status` |
 | License screen: no free installation slot, access key not accepted, license server unreachable, or no license for this workspace | Shown on the screen | Follow the steps on the screen, then press **Fetch license** |
-| Certificate error reaching the license server | Its private CA isn't trusted | [License](#license) |
+| Certificate error reaching the license server | Its certificate isn't from a publicly trusted CA. Private CAs aren't supported. | [License](#license) |
 | No administrator after licensing | `adminEmail` is empty, or the starting password is empty or too weak | `kubectl -n bito logs deploy/auth-service \| grep 'first admin'` |
 | No sign-in emails | `smtpHost` is empty, or the relay refuses the login or TLS mode | `kubectl -n bito logs deploy/auth-service \| grep 'email not sent'` |
 | The license reads as invalid after a node clock change | A node's clock went back by more than two days | Keep node clocks synchronized with NTP |

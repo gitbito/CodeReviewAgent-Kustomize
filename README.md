@@ -242,7 +242,6 @@ The settings go in your overlay's `config.env`:
 | `licenseWorkspaceId` | Your Bito workspace ID. With a license server, the one it's licensed for, and the same as Bito AI Architect's if you run it. |
 | `licenseEnvironment` | `production` |
 | `licenseServerUrl` | Your license server's address, for example `https://license.<YOUR_DOMAIN>`. Empty: activated in the web app. |
-| `licenseServerCaFile` | `/etc/bito/license-server-ca/ca.crt`, with the `license-server-ca` ConfigMap, when the license server uses a private CA |
 | `licenseServerAllowHttp` | `true` (default) accepts an `http://` address; `false` accepts only `https://` |
 
 With a license server, put its access key in the Secrets Manager secret as `license-server-access-key`. Each installation uses one slot of the license's install limit.
