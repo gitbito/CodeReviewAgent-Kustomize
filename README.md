@@ -118,21 +118,21 @@ The minimum for the Bito services and their databases, which run all the time. R
 
 ### **Review capacity**
 
-Each review runs as its own Kubernetes Job and needs 2 vCPU and 4 GiB. This capacity comes on top of the cluster minimum. Size it by your pull request volume, and add nodes to add capacity.
+Each review runs as its own Kubernetes Job and reserves 2 vCPU and 4 GiB. This capacity comes on top of the cluster minimum. Size it by your pull request volume, and add nodes to add capacity.
 
-| Review node | Reviews at once | Reviews per hour | Node disk |
+| Review node | Reviews at once | Reviews per hour | Minimum node disk |
 |---|---|---|---|
-| 4 vCPU, 8 GiB | 1 | 20 to 35 | 50 GiB SSD |
-| 8 vCPU, 16 GiB | 3 | 60 to 100 | 100 GiB SSD |
-| **16 vCPU, 32 GiB** (suggested start) | 6 | 120 to 200 | 200 GiB SSD |
+| 8 vCPU, 16 GiB | 1 to 4 | 60 to 100 | 100 GiB SSD |
+| **16 vCPU, 32 GiB** (suggested start) | 1 to 10 | 120 to 200 | 200 GiB SSD |
 
 > **Notes**
 > - **Sizing:** Divide the reviews in your busiest hour by the Reviews per hour of one node. Example: 500 reviews in the busiest hour need 3 to 5 nodes of 16 vCPU, 32 GiB.
+> - **Reviews at once:** The default reservation fits 3 reviews on 8 vCPU and 6 on 16 vCPU. The high end of the range needs a smaller reservation: see [Review size](docs/EKS_DEPLOYMENT_GUIDE.md#review-size).
 > - **Reviews per hour:** Large repositories sit at the low end of the range and small ones at the high end.
 > - **At full capacity:** Further reviews wait and start as capacity frees up.
-> - **Scale out:** For more than 6 reviews at once, add nodes instead of a larger one. Capacity adds up across nodes.
-> - **Node disk:** Use an SSD with at least 3,000 IOPS and 125 MB/s.
-> - **Placement:** By default a review runs on any node. Bito validated this release with the reviews on their own node group: see [Node placement](docs/EKS_DEPLOYMENT_GUIDE.md#node-placement). To change the review size, see [Review size](docs/EKS_DEPLOYMENT_GUIDE.md#review-size).
+> - **Scale out:** For more reviews at once, add nodes instead of a larger node. Capacity adds up across nodes.
+> - **Minimum node disk:** The disk that a node needs changes with your repositories. Estimate it as repository size × reviews at once × 1.25. Use an SSD with at least 3,000 IOPS and 125 MB/s.
+> - **Placement:** By default a review runs on any node. Bito validated this release with the reviews on their own node group: see [Node placement](docs/EKS_DEPLOYMENT_GUIDE.md#node-placement).
 
 ### **Tools on your workstation**
 
