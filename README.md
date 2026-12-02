@@ -100,9 +100,39 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 |---|---|
 | Cluster | Amazon EKS |
 | Nodes | amd64 (x86-64) or arm64 (Graviton). Every image is published for both; Bito has validated this release on amd64. |
-| Capacity | About 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time |
+| Capacity | See [Cluster capacity](#cluster-capacity) for the services and [Review capacity](#review-capacity) for the reviews |
 | Pod Security | The namespace must allow the `baseline` level |
 | Git provider | GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center |
+
+### **Cluster capacity**
+
+The minimum for the Bito services and their databases, which run all the time. Reviews need capacity of their own: see [Review capacity](#review-capacity).
+
+| vCPU | Memory | Block storage (EBS `gp3`) | Shared storage (EFS) | Smallest node size |
+|---|---|---|---|---|
+| 8 | 32 GiB | 150 GiB | 100 GiB | 4 vCPU, 8 GiB |
+
+> **Notes**
+> - **Storage:** The package requests 110 GiB of block storage and 41 GiB of shared storage by default. The rest is headroom.
+> - **Database volumes:** Set their sizes before the first deploy. They can't be changed afterwards. See [Volume sizes](docs/EKS_DEPLOYMENT_GUIDE.md#volume-sizes).
+
+### **Review capacity**
+
+Each review runs as its own Kubernetes Job and needs 2 vCPU and 4 GiB. This capacity comes on top of the cluster minimum. Size it by your pull request volume, and add nodes to add capacity.
+
+| Review node | Reviews at once | Reviews per hour | Node disk |
+|---|---|---|---|
+| 4 vCPU, 8 GiB | 1 | 20 to 35 | 50 GiB SSD |
+| 8 vCPU, 16 GiB | 3 | 60 to 100 | 100 GiB SSD |
+| **16 vCPU, 32 GiB** (suggested start) | 6 | 120 to 200 | 200 GiB SSD |
+
+> **Notes**
+> - **Sizing:** Divide the reviews in your busiest hour by the Reviews per hour of one node. Example: 500 reviews in the busiest hour need 3 to 5 nodes of 16 vCPU, 32 GiB.
+> - **Reviews per hour:** Large repositories sit at the low end of the range and small ones at the high end.
+> - **At full capacity:** Further reviews wait and start as capacity frees up.
+> - **Scale out:** For more than 6 reviews at once, add nodes instead of a larger one. Capacity adds up across nodes.
+> - **Node disk:** Use an SSD with at least 3,000 IOPS and 125 MB/s.
+> - **Placement:** By default a review runs on any node. Bito validated this release with the reviews on their own node group: see [Node placement](docs/EKS_DEPLOYMENT_GUIDE.md#node-placement). To change the review size, see [Review size](docs/EKS_DEPLOYMENT_GUIDE.md#review-size).
 
 ### **Tools on your workstation**
 
