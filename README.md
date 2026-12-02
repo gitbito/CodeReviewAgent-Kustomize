@@ -80,7 +80,7 @@ Decide these before you start. The example overlay in the package is already set
 |---|---|---|
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager |
-| Ingress | Your ingress controller, your own route, or a load balancer without an ingress controller | Your ingress controller |
+| Ingress | Your ingress controller or your own route | Your ingress controller |
 | License | Fetched from your Bito License Server, or activated in the web app with a key from Bito | Activated in the web app |
 | First administrator | A named address, or the first person to sign in with an emailed code | A named address |
 | Email service | None, your SMTP relay, or SendGrid | None |
@@ -123,7 +123,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | EKS Pod Identity | The EKS Pod Identity Agent add-on |
 | IRSA (for Bedrock, or for the External Secrets Operator) | An IAM OIDC provider for the cluster. Without one, use EKS Pod Identity |
 | Every install | The Amazon EFS CSI driver and an EFS file system, and the Amazon EBS CSI driver |
-| Every install | An ingress controller or a load balancer, a DNS name and a certificate |
+| Every install | An ingress controller or your own route, a DNS name and a certificate |
 
 ### **Network access**
 
@@ -182,7 +182,7 @@ Create an EFS storage class `efs-sc` for the shared volumes and an EBS storage c
 
 ### Step 5: Configure ingress
 
-Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress controller, your own route or a load balancer, and create the DNS record and certificate. See [Step 5](docs/EKS_DEPLOYMENT_GUIDE.md#step-5-configure-ingress).
+Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress controller or your own route, and create the DNS record and certificate. See [Step 5](docs/EKS_DEPLOYMENT_GUIDE.md#step-5-configure-ingress).
 
 ### Step 6: Grant Bedrock access
 

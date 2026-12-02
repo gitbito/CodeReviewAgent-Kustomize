@@ -86,7 +86,7 @@ Decide these before you start. The example overlay is already set up for the def
 |---|---|---|---|
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity | [Grant Bedrock access](#step-6-grant-bedrock-access) |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager | [Provide secrets](#step-3-provide-secrets) |
-| Ingress | Your ingress controller, your own route, or a load balancer without an ingress controller | Your ingress controller | [Configure ingress](#step-5-configure-ingress) |
+| Ingress | Your ingress controller or your own route | Your ingress controller | [Configure ingress](#step-5-configure-ingress) |
 | License | Fetched from your Bito license server, or activated in the web app with a key from Bito | Activated in the web app | [License](#license) |
 | First administrator | A named address, or the first person to sign in with an emailed code | A named address | [First administrator](#first-administrator) |
 | Email service | None, your SMTP relay, or SendGrid | None | [Email service](#email-service) |
@@ -152,7 +152,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 | IRSA (for Bedrock, or for the External Secrets Operator) | An IAM OIDC provider for the cluster. Without one, use EKS Pod Identity for Bedrock and **No IAM OIDC provider** in Step 3. | The roles can't be assumed. |
 | Every install | The Amazon EFS CSI driver, an EFS file system with a mount target in every Availability Zone your nodes use, and NFS (TCP 2049) allowed from the nodes | Shared volumes stay Pending or fail to mount. |
 | Every install | The Amazon EBS CSI driver | The database volumes stay Pending. |
-| Every install | An ingress controller or a load balancer, a DNS name and a certificate | Nothing answers on your host. |
+| Every install | An ingress controller or your own route, a DNS name and a certificate | Nothing answers on your host. |
 
 ### Network access
 
@@ -649,7 +649,8 @@ Users reach Bito on one host, `https://<HOST>`. Route it to the `web-ui` Service
 |---|---|
 | You run an ingress controller: the AWS Load Balancer Controller, ingress-nginx or another. | **Ingress controller** |
 | You route with something else: Gateway API, a service mesh, or a load balancer you manage. | **Your own route** |
-| You have no ingress controller. | **Load balancer** |
+
+With neither, install the [AWS Load Balancer Controller](https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html) and use **Ingress controller**. The example overlay is already set up for its ALB.
 
 ### Add it to your overlay
 
@@ -727,35 +728,6 @@ patches:
         name: web-ui-ingress
 ```
 
-**OR**
-
-#### Load balancer
-
-Expose the `web-ui` Service through a load balancer, and put TLS on the load balancer. The Service listens on port 80 (HTTP).
-
-##### Add to your overlay
-
-Remove the `patches/ingress.yaml` entry and the Ingress lines under `replacements:`, and add:
-
-`kustomize/overlays/<SITE>/kustomization.yaml`:
-
-```yaml
-patches:
-  - patch: |-
-      apiVersion: v1
-      kind: Service
-      metadata:
-        name: web-ui
-      spec:
-        type: LoadBalancer
-  - patch: |-
-      $patch: delete
-      apiVersion: networking.k8s.io/v1
-      kind: Ingress
-      metadata:
-        name: web-ui-ingress
-```
-
 ### Requirements
 
 Whichever setup you use, make sure of these:
@@ -764,7 +736,6 @@ Whichever setup you use, make sure of these:
 |---|---|
 | DNS | `<HOST>` points at your ingress or load balancer. You create the record. |
 | HTTPS | TLS ends at your ingress or load balancer, with your certificate. |
-| Forwarded protocol | Pass `X-Forwarded-Proto: https`, so links and redirects stay on HTTPS. |
 | Timeout | At least 180 seconds. On an ALB: `idle_timeout.timeout_seconds=180`. |
 | Request size | Several MB, for large webhooks from your Git provider. ingress-nginx allows 1 MB by default: raise it with `nginx.ingress.kubernetes.io/proxy-body-size`. |
 | Webhooks | Your Git server reaches `https://<HOST>/integration/int/api/v1/webhook`. GitHub.com, GitLab.com and Bitbucket Cloud reach it from the internet. GitHub Enterprise Server, GitLab self-managed and Bitbucket Data Center reach it from your network. |
@@ -1687,7 +1658,6 @@ Find the symptom, check the likely cause, and use the command or page in the las
 |---|---|---|
 | A review Job stays Pending | Its node selector or tolerations match no node | `kubectl -n bito describe pod -l job-name=cra-review-<id>` |
 | No review when a pull request opens | Your Git server can't reach `integrationBaseUrl`, or the ingress rejects large webhooks | Your ingress controller's log; [Step 5](#step-5-configure-ingress) |
-| The web app redirects to `http://` | TLS ends at a load balancer that doesn't pass `X-Forwarded-Proto` | [Step 5](#step-5-configure-ingress) |
 
 ### License and sign-in
 
