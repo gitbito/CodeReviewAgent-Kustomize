@@ -80,7 +80,7 @@ Decide these before you start. The example overlay in the package is already set
 |---|---|---|
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager |
-| Ingress | Your ingress controller, your own route, or a load balancer without an ingress controller | Your ingress controller |
+| Ingress | Your ingress controller or your own route | Your ingress controller |
 | License | Fetched from your Bito License Server, or activated in the web app with a key from Bito | Activated in the web app |
 | First administrator | A named address, or the first person to sign in with an emailed code | A named address |
 | Email service | None, your SMTP relay, or SendGrid | None |
@@ -102,6 +102,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | Nodes | amd64 (x86-64) or arm64 (Graviton). Every image is published for both; Bito has validated this release on amd64. |
 | Capacity | About 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time |
 | Pod Security | The namespace must allow the `baseline` level |
+| Git provider | GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center |
 
 ### **Tools on your workstation**
 
@@ -122,7 +123,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | EKS Pod Identity | The EKS Pod Identity Agent add-on |
 | IRSA (for Bedrock, or for the External Secrets Operator) | An IAM OIDC provider for the cluster. Without one, use EKS Pod Identity |
 | Every install | The Amazon EFS CSI driver and an EFS file system, and the Amazon EBS CSI driver |
-| Every install | An ingress controller or a load balancer, a DNS name and a certificate |
+| Every install | An ingress controller or your own route, a DNS name and a certificate |
 
 ### **Network access**
 
@@ -181,7 +182,7 @@ Create an EFS storage class `efs-sc` for the shared volumes and an EBS storage c
 
 ### Step 5: Configure ingress
 
-Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress controller, your own route or a load balancer, and create the DNS record and certificate. See [Step 5](docs/EKS_DEPLOYMENT_GUIDE.md#step-5-configure-ingress).
+Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress controller or your own route, and create the DNS record and certificate. See [Step 5](docs/EKS_DEPLOYMENT_GUIDE.md#step-5-configure-ingress).
 
 ### Step 6: Grant Bedrock access
 
@@ -219,7 +220,7 @@ With Secrets Manager, all six ExternalSecrets are synced. Every pod is running. 
 
 ### Step 11: Configure the platform
 
-Open `https://<HOST>`, license the installation ([Licensing](#4-licensing)), sign in as the administrator, connect your Git provider, and open a pull request to see your first review. See [Step 11](docs/EKS_DEPLOYMENT_GUIDE.md#step-11-configure-the-platform).
+Open `https://<HOST>`, license the installation ([Licensing](#4-licensing)), sign in as the administrator, connect your Git provider (GitHub, GitLab or Bitbucket, cloud or self-hosted), and open a pull request to see your first review. See [Step 11](docs/EKS_DEPLOYMENT_GUIDE.md#step-11-configure-the-platform).
 
 * * *
 
