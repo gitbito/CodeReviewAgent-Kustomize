@@ -1,0 +1,76 @@
+COPYRIGHT AND THIRD-PARTY NOTICES
+Bito AI Code Review Agent (Kustomize)
+
+Copyright (c) 2026 Bito Inc. All rights reserved.
+
+================================================================================
+
+BITO SOFTWARE
+
+The Kustomize package, its scripts, the Bito container images published under
+docker.io/bitoai, and the documentation in this repository are the property of
+Bito Inc. They are licensed under the terms in LICENSE.md.
+
+================================================================================
+
+TRADEMARKS
+
+"Bito", the Bito logo and other Bito marks are trademarks of Bito Inc. This
+license grants no right to use them. Other names in this repository are the
+trademarks of their owners.
+
+================================================================================
+
+THIRD-PARTY SOFTWARE
+
+The package deploys the container images below. Each one is pulled from its
+publisher's registry, or from a copy in your own registry, and stays under its
+own license. Bito does not change these images. The exact image tags for each
+release are in the package's VERSION file.
+
+  Component                     Used for                       License
+  ----------------------------  -----------------------------  ----------------
+  MySQL Community Server 8.4    Database                       GPL-2.0, with the
+                                                               Universal FOSS
+                                                               Exception
+  Redis 7.2                     Cache                          BSD-3-Clause
+  Apache Kafka 4.3              Event streaming                Apache-2.0
+  Qdrant 1.15                   Vector database                Apache-2.0
+  BusyBox                       Init containers                GPL-2.0
+  NFS provisioner (OpenEBS)     Optional component             Apache-2.0
+                                nfs-provisioner
+  kubectl (Bitnami image)       Optional component             Apache-2.0
+                                cra-reconciler
+
+The Bito image docker.io/bitoai/ollama-nomic, which runs the text embeddings,
+packages these two open-source components without changing them:
+
+  Component                     Used for                       License
+  ----------------------------  -----------------------------  ----------------
+  Ollama                        Runs the embeddings model      MIT
+  nomic-embed-text v1.5         Text embeddings                Apache-2.0
+
+Source code and license texts:
+
+  MySQL            https://github.com/mysql/mysql-server
+  Redis            https://github.com/redis/redis/tree/7.2
+  Kafka            https://github.com/apache/kafka
+  Qdrant           https://github.com/qdrant/qdrant
+  BusyBox          https://busybox.net
+  NFS provisioner  https://github.com/openebs/dynamic-nfs-provisioner
+  kubectl          https://github.com/kubernetes/kubectl
+  Ollama           https://github.com/ollama/ollama
+  nomic-embed-text https://huggingface.co/nomic-ai/nomic-embed-text-v1.5
+
+The Bito container images also contain open-source libraries under their own
+licenses. To get the list for a release, email support@bito.ai.
+
+================================================================================
+
+CONTACT
+
+Bito Inc.
+support@bito.ai
+https://bito.ai
+
+Last updated: 2026-12-02
