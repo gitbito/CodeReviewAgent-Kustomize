@@ -102,6 +102,7 @@ Put these in place before the first deploy. The guide's [Before you begin](docs/
 | Nodes | amd64 (x86-64) or arm64 (Graviton). Every image is published for both; Bito has validated this release on amd64. |
 | Capacity | About 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time |
 | Pod Security | The namespace must allow the `baseline` level |
+| Git provider | GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center |
 
 ### **Tools on your workstation**
 
@@ -219,7 +220,7 @@ With Secrets Manager, all six ExternalSecrets are synced. Every pod is running. 
 
 ### Step 11: Configure the platform
 
-Open `https://<HOST>`, license the installation ([Licensing](#4-licensing)), sign in as the administrator, connect your Git provider, and open a pull request to see your first review. See [Step 11](docs/EKS_DEPLOYMENT_GUIDE.md#step-11-configure-the-platform).
+Open `https://<HOST>`, license the installation ([Licensing](#4-licensing)), sign in as the administrator, connect your Git provider (GitHub, GitLab or Bitbucket, cloud or self-hosted), and open a pull request to see your first review. See [Step 11](docs/EKS_DEPLOYMENT_GUIDE.md#step-11-configure-the-platform).
 
 * * *
 

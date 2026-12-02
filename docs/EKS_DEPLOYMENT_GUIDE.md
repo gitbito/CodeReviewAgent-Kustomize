@@ -145,6 +145,7 @@ Put these in place before the first deploy. Each row says what happens if it is 
 | Needed when you use | Install or create | If it is missing |
 |---|---|---|
 | Every install | An Amazon EKS cluster with about 8 vCPU and 32 GiB free for the services, plus 2 to 4 vCPU and 4 to 8 GiB for each review running at the same time | Pods stay Pending. |
+| Every install | A Git provider: GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center | Bito has no pull requests to review. |
 | Every install | Permission to create Roles and RoleBindings in the namespace. Bito starts its review Jobs through a Role. | The deploy fails on the Role. |
 | Secrets Manager | External Secrets Operator 0.16.0 or later, watching the namespace | The deploy script stops before applying anything. |
 | EKS Pod Identity | The EKS Pod Identity Agent add-on | Bedrock calls fail. |
@@ -766,7 +767,7 @@ Whichever setup you use, make sure of these:
 | Forwarded protocol | Pass `X-Forwarded-Proto: https`, so links and redirects stay on HTTPS. |
 | Timeout | At least 180 seconds. On an ALB: `idle_timeout.timeout_seconds=180`. |
 | Request size | Several MB, for large webhooks from your Git provider. ingress-nginx allows 1 MB by default: raise it with `nginx.ingress.kubernetes.io/proxy-body-size`. |
-| Webhooks | Your Git server reaches `https://<HOST>/integration/int/api/v1/webhook`. GitHub.com, GitLab.com and Bitbucket Cloud reach it from the internet. |
+| Webhooks | Your Git server reaches `https://<HOST>/integration/int/api/v1/webhook`. GitHub.com, GitLab.com and Bitbucket Cloud reach it from the internet. GitHub Enterprise Server, GitLab self-managed and Bitbucket Data Center reach it from your network. |
 
 <details>
 <summary>Accept webhooks from the internet, keep the web app internal</summary>
@@ -914,7 +915,27 @@ The permission policy, the same for both setups:
 }
 ```
 
-Bito uses global cross-Region inference profiles, so the foundation-model resource allows every Region. To allow specific models instead, list the ones in [Models](#models), and also `us.anthropic.claude-sonnet-4-5-20250929-v1:0`.
+Reviews use the global cross-Region inference profiles in [Models](#models), so the foundation-model resource allows every Region. Bito doesn't use Region-specific profiles such as `us.` or `eu.`.
+
+To allow only the models Bito uses, attach this policy instead. A global profile needs three resources for each model: the profile in your Region, the model in your Region, and the model with no Region, which covers every Region Bedrock routes the request to. If you change a model in [Models](#models), change it here too.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+    "Resource": [
+      "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/global.anthropic.claude-sonnet-5-5",
+      "arn:aws:bedrock:<REGION>::foundation-model/anthropic.claude-sonnet-5-5*",
+      "arn:aws:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*",
+      "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/global.anthropic.claude-haiku-5-5",
+      "arn:aws:bedrock:<REGION>::foundation-model/anthropic.claude-haiku-5-5*",
+      "arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5*"
+    ]
+  }]
+}
+```
 
 ## Step 7: Configuration settings
 
@@ -1386,7 +1407,7 @@ The log line says why, for example an empty `adminEmail` or a starting password 
 
 ### Connect your Git provider
 
-1. Connect GitHub Enterprise, GitLab or Bitbucket with an access token. Bito registers its webhooks at your `integrationBaseUrl`.
+1. Connect your Git provider with an access token: GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center. Bito registers its webhooks at your `integrationBaseUrl`.
 2. Add your team on the Members page. With an email service, members get an invitation by email. Without one, Bito shows a temporary password for each new member once; share it with them.
 3. Open a pull request. Bito posts its review as comments.
 
