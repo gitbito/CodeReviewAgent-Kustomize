@@ -954,17 +954,19 @@ Your installation is licensed for one Bito workspace. It either fetches its lice
 ```bash
 licenseWorkspaceId=<WORKSPACE_ID>
 licenseEnvironment=production
-licenseServerUrl=https://license.<YOUR_DOMAIN>
-licenseServerAllowHttp=false
+licenseServerUrl=http://license-server.bito-license.svc.cluster.local:8405
+licenseServerAllowHttp=true
 ```
 
 - Put the access key in Secrets Manager as `license-server-access-key` ([Step 3](#step-3-provide-secrets)).
+- The example is for a license server in the same cluster, installed in the `bito-license` namespace. For one in another cluster or network, give its `https://` address and set `licenseServerAllowHttp=false`.
+- For a license server in the same cluster, let this namespace through its NetworkPolicy: see [Installs in the same cluster](https://github.com/gitbito/bito-license-kustomize/blob/main/docs/EKS_DEPLOYMENT_GUIDE.md#installs-in-the-same-cluster) in the license server guide.
 - Give the address without a user name or password.
 - If you also run Bito AI Architect, use the same workspace ID for both.
-- The license server must use a certificate from a publicly trusted CA. Private CAs aren't supported.
+- Over `https://`, the license server must use a certificate from a publicly trusted CA. Private CAs aren't supported.
 
 > [!WARNING]
-> Use an `https://` address. Over `http://` the access key travels unencrypted. The example sets `licenseServerAllowHttp=false`, so only `https://` addresses are accepted.
+> Over `http://` the access key travels unencrypted. Use `http://` only for a license server in the same cluster, so the key never leaves it. For any other license server, use an `https://` address and set `licenseServerAllowHttp=false` to refuse `http://`.
 
 **OR**
 
