@@ -64,10 +64,10 @@ Everything runs in one namespace, `bito`. To use another one, see [What you depl
 | `web-ui` | Deployment | The Bito web app. It's the only service you expose: it forwards API calls to the other services. |
 | `integration-service` | Deployment | Connects to your Git provider, receives its webhooks, and starts a review for each pull request |
 | `cra` | Deployment | Coordinates the code reviews |
-| `llm-gateway` | Deployment | Sends every model request to Amazon Bedrock. The only pod that needs AWS access. |
+| `llm-gateway` | Deployment | Sends every model request to Amazon Bedrock, and by default the embedding requests too. The only pod that needs AWS access. |
 | `auth-service` | Deployment | Sign-in, users and the license |
 | `analytics`, `adaptive-learning` | Deployments | Review metrics, and learning from your team's feedback |
-| `embeddings-ollama` | Deployment | A small text-embedding model, run in the cluster, that groups similar review comments |
+| `embeddings-ollama` | Deployment | Only with embeddings in the cluster (`self-hosted-embeddings`): a small text-embedding model that groups similar review comments. By default llm-gateway gets the embeddings from Amazon Bedrock, and this pod doesn't run. |
 | `platform-chart-mysql`, `-redis`, `-kafka`, `-qdrant` | StatefulSets | MySQL 8.4, Redis 7.2, Kafka 4.3 and Qdrant 1.15, included in the package |
 | `platform-chart-mysql-init` | Job | Sets up the databases and accounts. Runs on every deploy and is safe to repeat. |
 | `cra-review-<id>` | Job, one per review | Reviews one pull request, posts the comments, and exits |
@@ -79,6 +79,7 @@ Decide these before you start. The example overlay in the package is already set
 | Decision | Options | Default |
 |---|---|---|
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity |
+| Embeddings | Amazon Bedrock (Titan Text Embeddings V2), or a model in the cluster | Amazon Bedrock |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager |
 | Ingress | Your ingress controller or your own route | Your ingress controller |
 | License | Fetched from your Bito License Server, or activated in the web app with a key from Bito | Activated in the web app |
@@ -160,7 +161,7 @@ Each review runs as its own Kubernetes Job and reserves 2 vCPU and 4 GiB. This c
 | From | To |
 |---|---|
 | Nodes | Docker Hub, unless you copy the images to your own registry |
-| `llm-gateway` | The Bedrock runtime endpoint of your Region, and the EKS Pod Identity Agent or AWS STS |
+| `llm-gateway` | The Bedrock runtime endpoint of your Region (models, and embeddings by default), and the EKS Pod Identity Agent or AWS STS |
 | External Secrets Operator | AWS STS and Secrets Manager in your Region |
 | `integration-service` and the review Jobs | Your Git server |
 
@@ -216,7 +217,7 @@ Route `https://<HOST>` to the `web-ui` Service on port 80, with your ingress con
 
 ### Step 6: Grant Bedrock access
 
-Create the IAM role llm-gateway uses for Amazon Bedrock, with EKS Pod Identity or IRSA. See [Step 6](docs/EKS_DEPLOYMENT_GUIDE.md#step-6-grant-bedrock-access).
+Create the IAM role llm-gateway uses for Amazon Bedrock, with EKS Pod Identity or IRSA. By default llm-gateway also uses the role for the embeddings, with Titan Text Embeddings V2: your Region must offer that model, and the role's policy must allow it. To keep the embeddings in the cluster, see [Embeddings](docs/EKS_DEPLOYMENT_GUIDE.md#embeddings). See [Step 6](docs/EKS_DEPLOYMENT_GUIDE.md#step-6-grant-bedrock-access).
 
 ### Step 7: Configuration settings
 
@@ -290,7 +291,7 @@ More in [License](docs/EKS_DEPLOYMENT_GUIDE.md#license).
 
 ## 5. Container images
 
-The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. The package's `VERSION` file lists each one with its tag. To run them from your own registry, copy them with all their architectures and add an `images:` entry for each to your overlay. See [Container images](docs/EKS_DEPLOYMENT_GUIDE.md#container-images).
+The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside, used only with embeddings in the cluster), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. The package's `VERSION` file lists each one with its tag. To run them from your own registry, copy them with all their architectures and add an `images:` entry for each to your overlay. See [Container images](docs/EKS_DEPLOYMENT_GUIDE.md#container-images).
 
 * * *
 
@@ -303,7 +304,7 @@ The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, in
 | Change a setting | Edit `config.env` or a patch and run `scripts/kustomize-apply.sh` again |
 | Rotate a secret | Change it in Secrets Manager, copy it to the cluster, and restart what uses it |
 | Restore administrator access | `scripts/admin-recovery.sh --email <address> kustomize/overlays/<SITE>` |
-| Upgrade | Unpack the new package, copy your overlay into it, apply what `CHANGES.md` lists, and deploy |
+| Upgrade | Unpack the new package, copy your overlay into it, apply what `CHANGES.md` lists, and deploy. From 1.2.8, see [Upgrade](docs/EKS_DEPLOYMENT_GUIDE.md#upgrade): your overlay keeps its embeddings in the cluster unless you switch. |
 
 Renewing the license, backups and uninstalling are in [Day-2 operations](docs/EKS_DEPLOYMENT_GUIDE.md#day-2-operations).
 
@@ -333,6 +334,8 @@ The guide's [Troubleshooting](docs/EKS_DEPLOYMENT_GUIDE.md#troubleshooting) list
 |---|---|
 | Node architecture | The images are published for arm64 (Graviton), but Bito has validated this release on amd64 nodes only. |
 | Pod Security | The pods meet the `baseline` level, not `restricted`. |
+| Embeddings on Bedrock | Bito has validated this release end to end with the embeddings in the cluster. Embeddings on Bedrock, the example overlay's default, were checked on one EKS cluster in `us-east-2`. |
+| Failed embedding calls | When an embedding call to Bedrock fails, the review counts the finding as a duplicate and doesn't post it. llm-gateway logs `bedrock invoke embedding failed`. |
 
 * * *
 

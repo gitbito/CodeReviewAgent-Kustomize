@@ -12,6 +12,7 @@ Install Bito Code Review Agent on Amazon EKS from the Kustomize package, step by
 - [Step 4: Configure storage](#step-4-configure-storage)
 - [Step 5: Configure ingress](#step-5-configure-ingress)
 - [Step 6: Grant Bedrock access](#step-6-grant-bedrock-access)
+  - [Embeddings](#embeddings)
 - [Step 7: Configuration settings](#step-7-configuration-settings)
   - [License](#license)
   - [First administrator](#first-administrator)
@@ -43,10 +44,10 @@ Everything runs in one namespace, `bito`. The IAM trust policies (Steps 3 and 6)
 | `web-ui` | Deployment | The Bito web app. It's the only service you expose: it forwards API calls to the other services. |
 | `integration-service` | Deployment | Connects to your Git provider, receives its webhooks, and starts a review for each pull request |
 | `cra` | Deployment | Coordinates the code reviews |
-| `llm-gateway` | Deployment | Sends every model request to Amazon Bedrock. The only pod that needs AWS access. |
+| `llm-gateway` | Deployment | Sends every model request to Amazon Bedrock, and by default the embedding requests too. The only pod that needs AWS access. |
 | `auth-service` | Deployment | Sign-in, users and the license |
 | `analytics`, `adaptive-learning` | Deployments | Review metrics, and learning from your team's feedback |
-| `embeddings-ollama` | Deployment | A small text-embedding model, run in the cluster, that groups similar review comments |
+| `embeddings-ollama` | Deployment | Only with embeddings in the cluster (`self-hosted-embeddings`): a small text-embedding model that groups similar review comments. By default llm-gateway gets the embeddings from Amazon Bedrock, and this pod doesn't run. |
 | `platform-chart-mysql`, `-redis`, `-kafka`, `-qdrant` | StatefulSets | MySQL 8.4, Redis 7.2, Kafka 4.3 and Qdrant 1.15, included in the package |
 | `platform-chart-mysql-init` | Job | Sets up the databases and accounts. Runs on every deploy and is safe to repeat. |
 | `cra-review-<id>` | Job, one per review | Reviews one pull request, posts the comments, and exits |
@@ -71,7 +72,7 @@ The script stops before it changes anything if a placeholder is left or a secret
 4. [Provide secrets](#step-3-provide-secrets) in AWS Secrets Manager.
 5. [Configure storage](#step-4-configure-storage) on Amazon EFS and EBS.
 6. [Configure ingress](#step-5-configure-ingress), DNS and TLS.
-7. [Grant Bedrock access](#step-6-grant-bedrock-access) through an IAM role.
+7. [Grant Bedrock access](#step-6-grant-bedrock-access) through an IAM role, and choose where the [embeddings](#embeddings) run.
 8. [Change configuration settings](#step-7-configuration-settings): license, first administrator, email service, models.
 9. [Validate the overlay](#step-8-validate-the-overlay).
 10. [Deploy](#step-9-deploy).
@@ -85,6 +86,7 @@ Decide these before you start. The example overlay is already set up for the def
 | Decision | Options | Default | Step |
 |---|---|---|---|
 | Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity | [Grant Bedrock access](#step-6-grant-bedrock-access) |
+| Embeddings | Amazon Bedrock (Titan Text Embeddings V2), or a model in the cluster | Amazon Bedrock | [Embeddings](#embeddings) |
 | Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager | [Provide secrets](#step-3-provide-secrets) |
 | Ingress | Your ingress controller or your own route | Your ingress controller | [Configure ingress](#step-5-configure-ingress) |
 | License | Fetched from your Bito license server, or activated in the web app with a key from Bito | Activated in the web app | [License](#license) |
@@ -101,6 +103,7 @@ Decide these before you start. The example overlay is already set up for the def
 - `aws-pod-identity` and `aws-iam-role`: list one only.
 - `external-secrets` needs one of those two. Without it, the deploy script stops and says so.
 - Keep `gateway-routing` listed with either: it makes llm-gateway the only pod that calls Bedrock.
+- `bedrock-embeddings` and `self-hosted-embeddings`: list one only. The deploy script stops if you list both.
 
 </details>
 
@@ -161,13 +164,13 @@ If you restrict outbound traffic, allow:
 | From | To |
 |---|---|
 | Nodes | Docker Hub, unless you copy the images to your own registry ([Container images](#container-images)) |
-| llm-gateway | The Bedrock runtime endpoint of your Region, and the EKS Pod Identity Agent (`169.254.170.23`, port 80) or AWS STS (IRSA) |
+| llm-gateway | The Bedrock runtime endpoint of your Region (models, and embeddings by default), and the EKS Pod Identity Agent (`169.254.170.23`, port 80) or AWS STS (IRSA) |
 | External Secrets Operator | AWS STS and Secrets Manager in your Region |
 | integration-service and the review Jobs | Your Git server |
 
-`embeddings-ollama` needs no outbound access: its image has the embeddings model inside.
+With embeddings on Bedrock (the default), the texts to embed leave the cluster for the same Bedrock runtime endpoint.
 
-The package ships one NetworkPolicy: only llm-gateway may call `embeddings-ollama`.
+With embeddings in the cluster, `embeddings-ollama` needs no outbound access: its image has the embeddings model inside. The package then ships one NetworkPolicy: only llm-gateway may call `embeddings-ollama`.
 
 ### Pod Security
 
@@ -206,7 +209,7 @@ Run every later command from this folder.
 | Path | Contents |
 |---|---|
 | `kustomize/base/` | The platform. Don't edit it: each release replaces it. |
-| `kustomize/components/` | Optional pieces: `aws-pod-identity`, `aws-iam-role`, `gateway-routing`, `external-secrets`, `self-hosted-embeddings`, `nfs-provisioner` |
+| `kustomize/components/` | Optional pieces: `aws-pod-identity`, `aws-iam-role`, `gateway-routing`, `external-secrets`, `bedrock-embeddings`, `self-hosted-embeddings`, `nfs-provisioner` |
 | `kustomize/overlays/customer-example/` | The example overlay for EKS, which you copy ([Step 2](#step-2-create-the-overlay)) |
 | `scripts/kustomize-apply.sh` | Checks and deploys your overlay ([Step 9](#step-9-deploy)) |
 | `scripts/gen-secrets.sh` | Generates the secret values ([Step 3](#step-3-provide-secrets)) |
@@ -218,7 +221,7 @@ Run every later command from this folder.
 
 ## Step 2: Create the overlay
 
-Your overlay is where all your settings live. Start from the example overlay: it's already set up for EKS, with Pod Identity for Bedrock, secrets from AWS Secrets Manager, EFS and gp3 storage, and the embeddings model in the cluster.
+Your overlay is where all your settings live. Start from the example overlay: it's already set up for EKS, with Pod Identity for Bedrock, secrets from AWS Secrets Manager, EFS and gp3 storage, and embeddings from Amazon Bedrock.
 
 ### Copy the example overlay
 
@@ -276,7 +279,7 @@ components:
   - ../../components/aws-pod-identity
   - ../../components/gateway-routing
   - ../../components/external-secrets
-  - ../../components/self-hosted-embeddings
+  - ../../components/bedrock-embeddings
 ```
 
 > [!IMPORTANT]
@@ -288,7 +291,7 @@ components:
 |---|---|---|
 | `config.env` | Host, Region, license, first administrator, email service, models | This step, [Step 7](#step-7-configuration-settings) |
 | `onprem-config.json` | Your host, for the web app | This step |
-| `kustomization.yaml` | The role the External Secrets Operator uses; the Bedrock component | [Step 3](#step-3-provide-secrets), [Step 6](#step-6-grant-bedrock-access) |
+| `kustomization.yaml` | The role the External Secrets Operator uses; the Bedrock component; the embeddings component | [Step 3](#step-3-provide-secrets), [Step 6](#step-6-grant-bedrock-access), [Embeddings](#embeddings) |
 | `patches/storage-rwx.yaml` | Only if your EFS storage class has another name, or for other sizes | [Step 4](#step-4-configure-storage) |
 | `patches/ingress.yaml` | Your IngressClass, annotations and TLS | [Step 5](#step-5-configure-ingress) |
 | `patches/node-placement.yaml`, `patches/integration-service.yaml` | Optional: dedicated node groups and review size | [Node placement](#node-placement), [Resources](#resources) |
@@ -886,9 +889,9 @@ The permission policy, the same for both setups:
 }
 ```
 
-Reviews use the global cross-Region inference profiles in [Models](#models), so the foundation-model resource allows every Region. Bito doesn't use Region-specific profiles such as `us.` or `eu.`.
+Reviews use the global cross-Region inference profiles in [Models](#models), so the foundation-model resource allows every Region. Bito doesn't use Region-specific profiles such as `us.` or `eu.`. The same resource also allows the embeddings model, `amazon.titan-embed-text-v2:0` ([Embeddings](#embeddings)).
 
-To allow only the models Bito uses, attach this policy instead. A global profile needs three resources for each model: the profile in your Region, the model in your Region, and the model with no Region, which covers every Region Bedrock routes the request to. If you change a model in [Models](#models), change it here too.
+To allow only the models Bito uses, attach this policy instead. A global profile needs three resources for each model: the profile in your Region, the model in your Region, and the model with no Region, which covers every Region Bedrock routes the request to. The embeddings model is called in your Region only, so it needs one resource. If you change a model in [Models](#models), change it here too. If you run the embeddings in the cluster, you can leave out the embeddings model.
 
 ```json
 {
@@ -902,11 +905,41 @@ To allow only the models Bito uses, attach this policy instead. A global profile
       "arn:aws:bedrock:::foundation-model/anthropic.claude-sonnet-5-5*",
       "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/global.anthropic.claude-haiku-5-5",
       "arn:aws:bedrock:<REGION>::foundation-model/anthropic.claude-haiku-5-5*",
-      "arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5*"
+      "arn:aws:bedrock:::foundation-model/anthropic.claude-haiku-5-5*",
+      "arn:aws:bedrock:<REGION>::foundation-model/amazon.titan-embed-text-v2:0"
     ]
   }]
 }
 ```
+
+### Embeddings
+
+Bito compares review comments by their embeddings, to find duplicate comments and to learn from your team's feedback. The example overlay gets the embeddings from Amazon Bedrock.
+
+#### Choose your setup
+
+| Your environment | Setup |
+|---|---|
+| Your Region offers Amazon Titan Text Embeddings V2, and the texts to embed may leave the cluster for Bedrock. This is the example overlay's set-up. | **Amazon Bedrock** |
+| The cluster has no internet access, or all data must stay in the cluster. | **In the cluster** |
+
+#### Add it to your overlay
+
+##### Amazon Bedrock
+
+Keep `../../components/bedrock-embeddings` in `components:`. llm-gateway calls Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`) with its Bedrock role, in `awsBedrockRegion`. No embeddings pod runs.
+
+- The role needs `bedrock:InvokeModel` on the model. The [permission policy](#bedrock-permission-policy) allows it.
+- `awsBedrockRegion` must be a Region that offers Titan Text Embeddings V2. In a Region without it, every embedding call fails.
+
+**OR**
+
+##### In the cluster
+
+In `kustomization.yaml`, replace `../../components/bedrock-embeddings` with `../../components/self-hosted-embeddings`. It runs `embeddings-ollama`, a small embeddings model in the namespace that needs about 0.5 vCPU and 1 GiB. No data leaves the cluster. With your own registry, copy its image too ([Embeddings model](#embeddings-model)).
+
+> [!IMPORTANT]
+> List one of the two components, never both. The deploy script stops if you list both.
 
 ## Step 7: Configuration settings
 
@@ -1278,7 +1311,7 @@ The script prints what stopped it. Fix that and run the same command again. [Tro
 
 ## Step 10: Verify the deployment
 
-Confirm the secrets arrived, every pod is running, Bedrock access works, and the web app answers on your host.
+Confirm the secrets arrived, every pod is running, Bedrock access and the embeddings work, and the web app answers on your host.
 
 ### Check secrets and pods
 
@@ -1296,6 +1329,20 @@ kubectl -n bito logs deploy/llm-gateway | grep -E 'bedrock credentials mode|prov
 ```
 
 The output shows the credentials source (`CredentialsEndpointProvider` with Pod Identity, or your role ARN with IRSA), then `provider registered` for `bedrock`.
+
+### Check the embeddings
+
+With embeddings on Bedrock, ask llm-gateway for an embedding. The request names an OpenAI model on purpose: with no OpenAI key, llm-gateway sends it to Titan Text Embeddings V2.
+
+```bash
+kubectl -n bito run embeddings-check --rm -i --restart=Never --image=curlimages/curl -- \
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST http://llm-gateway:6060/v1/embeddings \
+  -H 'Content-Type: application/json' \
+  -d '{"wsId":1,"provider":"OPEN_AI","modelName":"text-embedding-3-small","inputs":["hello"]}'
+kubectl -n bito logs deploy/llm-gateway --since=5m | grep 'embedding fallback applied'
+```
+
+The first command prints `200`. The log line shows `"to":"bedrock"` and `"model":"amazon.titan-embed-text-v2:0"`. On `502`, see [Troubleshooting](#bedrock-and-images). With your own registry, use a curl image from it.
 
 ### Call the web app
 
@@ -1394,7 +1441,7 @@ A `cra-review-<id>` Job appears and turns Complete when the comments are posted.
 
 ## Container images
 
-The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. `VERSION` lists each one with its tag.
+The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, including `ollama-nomic` (Ollama with the embeddings model inside, used only with embeddings in the cluster), plus MySQL, Redis, Apache Kafka, Qdrant and busybox. `VERSION` lists each one with its tag.
 
 ### Choose your setup
 
@@ -1449,7 +1496,7 @@ Every image is published for amd64 and arm64. When you copy images, keep both ar
 
 ### Embeddings model
 
-The `self-hosted-embeddings` component runs `bitoai/ollama-nomic`: Ollama with the embeddings model inside. It downloads nothing when it starts, so it also works in a cluster without internet access. Copy and map it like the other Bito images (`- name: docker.io/bitoai/ollama-nomic`).
+With [embeddings in the cluster](#embeddings), the `self-hosted-embeddings` component runs `bitoai/ollama-nomic`: Ollama with the embeddings model inside. It downloads nothing when it starts, so it also works in a cluster without internet access. Copy and map it like the other Bito images (`- name: docker.io/bitoai/ollama-nomic`). With embeddings on Bedrock, you don't need this image.
 
 ## Settings reference
 
@@ -1465,7 +1512,7 @@ The keys of your overlay's `config.env`.
 | `awsRoleArn` | empty | The Bedrock role, with IRSA only ([Step 6](#step-6-grant-bedrock-access)) |
 | `egressAllowHosts` | empty | Private hosts Bito may reach, for a self-hosted Bito AI Architect: `host` or `*.suffix`, optionally with `:port`, comma-separated |
 | `secretsManagerArn` | empty | Leave empty |
-| `dedupeThresholdLow`, `dedupeThresholdHigh` | `0.77`, `0.87` | How alike two review comments must be to count as duplicates. Change only if Bito support asks. |
+| `dedupeThresholdLow`, `dedupeThresholdHigh` | Set by the embeddings component: `0.22`, `0.52` on Bedrock; `0.77`, `0.87` in the cluster | How alike two review comments must be to count as duplicates. Each embeddings model needs its own values. Change only if Bito support asks. |
 
 ### Models
 
@@ -1492,7 +1539,7 @@ Bito validated this release end to end on this set-up, with every pull request r
 | Storage | EFS (`efs-sc`, access points) and gp3 |
 | Ingress | AWS Load Balancer Controller (ALB), HTTPS |
 | Nodes | Bito on one dedicated node group, reviews on another |
-| Embeddings | The in-cluster model |
+| Embeddings | The model in the cluster (`self-hosted-embeddings`). Embeddings on Bedrock, the example overlay's default, were checked on one EKS cluster in `us-east-2`, not in a full end-to-end test. |
 
 ## Day-2 operations
 
@@ -1588,6 +1635,35 @@ Before the end date, administrators see a notice. After it, a grace period follo
 
 An upgrade removes nothing: if a release no longer includes an object, delete it yourself.
 
+#### From 1.2.8
+
+The 1.2.9 example overlay gets the embeddings from Amazon Bedrock (`bedrock-embeddings`). An overlay copied from 1.2.8 lists `self-hosted-embeddings` and keeps working without change. Don't copy this change unless you want the embeddings on Bedrock.
+
+To move the embeddings to Bedrock:
+
+1. Allow Titan Text Embeddings V2 in the role's policy, and check that `awsBedrockRegion` offers it ([Embeddings](#embeddings)).
+2. In `kustomization.yaml`, replace `../../components/self-hosted-embeddings` with `../../components/bedrock-embeddings`, and deploy.
+3. Restart llm-gateway:
+
+   ```bash
+   kubectl -n bito rollout restart deployment/llm-gateway
+   ```
+
+4. Delete the two Qdrant collections that hold the old embeddings. Titan Text Embeddings V2 writes vectors of another size. Adaptive learning creates both collections again the next time it runs.
+
+   ```bash
+   kubectl -n bito run qdrant-delete --rm -i --restart=Never --image=curlimages/curl --command -- sh -c \
+     'sleep 2; for c in al_threads al_clusters; do curl -s -X DELETE http://platform-chart-qdrant:6333/collections/$c; echo; done'
+   ```
+
+   Each line shows `"result":true`. With your own registry, use a curl image from it.
+
+5. Delete the objects of the embeddings in the cluster. The deploy script doesn't delete them:
+
+   ```bash
+   kubectl -n bito delete deployment,service,networkpolicy embeddings-ollama
+   ```
+
 ### Back up
 
 Back up the MySQL database (workspaces, users, rules, review history) and Qdrant. The package doesn't take backups.
@@ -1652,7 +1728,8 @@ Find the symptom, check the likely cause, and use the command or page in the las
 | Bedrock calls fail with access denied | The Pod Identity association is missing, the trust policy is wrong, or a model isn't allowed by the permission policy | `kubectl -n bito logs deploy/llm-gateway` |
 | llm-gateway shows no `bedrock` provider | The association was created after the pod started | Restart llm-gateway ([Step 6](#step-6-grant-bedrock-access)) |
 | Pods crash with `exec format error` | A copied image lacks your nodes' architecture | [Container images](#container-images) |
-| Embedding calls fail with 502 | `embeddings-ollama` isn't ready, for example its image couldn't be pulled | `kubectl -n bito describe pod -l app=embeddings-ollama`, `kubectl -n bito logs deploy/embeddings-ollama` |
+| Embedding calls fail with 502, embeddings in the cluster | `embeddings-ollama` isn't ready, for example its image couldn't be pulled | `kubectl -n bito describe pod -l app=embeddings-ollama`, `kubectl -n bito logs deploy/embeddings-ollama` |
+| Embedding calls fail with 502, embeddings on Bedrock | `awsBedrockRegion` doesn't offer Titan Text Embeddings V2 (the log shows `ValidationException: The provided model identifier is invalid`), or the role's policy doesn't allow it (access denied) | `kubectl -n bito logs deploy/llm-gateway \| grep 'bedrock invoke embedding failed'` |
 
 ### Reviews and webhooks
 
@@ -1678,3 +1755,5 @@ Find the symptom, check the likely cause, and use the command or page in the las
 |---|---|
 | Node architecture | The images are published for arm64 (Graviton), but Bito has validated this release on amd64 nodes only. |
 | Pod Security | The pods meet the `baseline` level, not `restricted`. |
+| Embeddings on Bedrock | Bito has validated this release end to end with the embeddings in the cluster. Embeddings on Bedrock, the example overlay's default, were checked on one EKS cluster in `us-east-2`. |
+| Failed embedding calls | When an embedding call to Bedrock fails, the review counts the finding as a duplicate and doesn't post it. llm-gateway logs `bedrock invoke embedding failed`. |
