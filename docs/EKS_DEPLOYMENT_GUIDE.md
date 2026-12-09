@@ -510,7 +510,9 @@ kubectl create secret generic platform-secrets -n bito \
   --from-literal=encryption-key="$(openssl rand -base64 32)" \
   --from-literal=webhook-secret="$(openssl rand -hex 24)" \
   --from-literal=bitoai-embedding-key="" \
-  --from-literal=auth-token=""
+  --from-literal=auth-token="" \
+  --from-literal=internal-service-token="$(openssl rand -hex 24)" \
+  --from-literal=access-key-cache-signing-key="$(openssl rand -hex 32)"
 
 kubectl create secret generic llm-credentials -n bito \
   --from-literal=anthropic-api-key="" \
@@ -554,6 +556,8 @@ The values in `bito-cra/platform`, and the Kubernetes Secret each one is copied 
 | `encryption-key` | `platform-secrets` | Generated. Never change it. |
 | `webhook-secret` | `platform-secrets` | Generated. Never change it. |
 | `bitoai-embedding-key`, `auth-token` | `platform-secrets` | Empty, unless Bito gives you a value |
+| `internal-service-token` | `platform-secrets` | Generated. integration-service sends it to auth-service to fetch a user's Bito key. |
+| `access-key-cache-signing-key` | `platform-secrets` | Generated. auth-service signs the API access keys it caches with it, and analytics checks the signature. |
 | `anthropic-api-key`, `openai-api-key`, `xai-api-key` | `llm-credentials` | Empty: Bedrock is reached through the IAM role |
 | `mysql-root-password` | `platform-chart-mysql-users` | Generated. Never change it. |
 | `replication-password`, `auth-service-password`, `adaptive-learning-password`, `quality-mgr-password`, `integration-password` | `platform-chart-mysql-users` | Generated |
@@ -1635,7 +1639,49 @@ Before the end date, administrators see a notice. After it, a grace period follo
 
 An upgrade removes nothing: if a release no longer includes an object, delete it yourself.
 
+#### From 1.2.9
+
+Release 1.2.10 adds two values to the secret: `internal-service-token` and `access-key-cache-signing-key`. Add both before you deploy. Each one is a random string, and no stored data depends on it.
+
+With Secrets Manager:
+
+1. From the new package, write the values your installation runs with to a file. The script adds the two new ones:
+
+   ```bash
+   scripts/gen-secrets.sh --aws-secret bito-cra-platform.json --from-cluster bito
+   ```
+
+2. Load the file into `bito-cra/platform`, then delete it:
+
+   ```bash
+   aws secretsmanager put-secret-value --region <REGION> --secret-id bito-cra/platform \
+     --secret-string file://bito-cra-platform.json
+   shred -u bito-cra-platform.json 2>/dev/null || rm -P bito-cra-platform.json
+   ```
+
+3. Deploy from the new package.
+
+Without the two properties, `platform-secrets` stops syncing.
+
+With Secrets you create yourself, add the two keys, then deploy:
+
+```bash
+kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{\"internal-service-token\":\"$(openssl rand -hex 24)\"}}"
+kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{\"access-key-cache-signing-key\":\"$(openssl rand -hex 32)\"}}"
+```
+
+The deploy doesn't report these two keys as missing. Without `internal-service-token`, integration-service can't fetch the Bito keys of your integrations. Without `access-key-cache-signing-key`, API access keys still work, but analytics asks auth-service on every API call.
+
+Also in this release:
+
+- Five images change: `analytics`, `auth-service`, `integration`, `web-ui` and `go-cra`. With your own registry, copy the new tags first ([Container images](#container-images)).
+- Your overlay needs no change. Seven services restart once.
+- `GET /analytics/reporting/cra/analytics/summary` is gone. Use `GET /analytics/reporting/v1/cra/analytics/summary` with an API access key. The API reference is at `https://<HOST>/analytics/reporting/docs/`.
+- analytics adds two database indexes when it starts. The tables stay writable while the indexes build.
+
 #### From 1.2.8
+
+Do the steps under [From 1.2.9](#from-129) too.
 
 The 1.2.9 example overlay gets the embeddings from Amazon Bedrock (`bedrock-embeddings`). An overlay copied from 1.2.8 lists `self-hosted-embeddings` and keeps working without change. Don't copy this change unless you want the embeddings on Bedrock.
 
