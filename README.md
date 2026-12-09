@@ -72,20 +72,68 @@ Everything runs in one namespace, `bito`. To use another one, see [What you depl
 | `platform-chart-mysql-init` | Job | Sets up the databases and accounts. Runs on every deploy and is safe to repeat. |
 | `cra-review-<id>` | Job, one per review | Reviews one pull request, posts the comments, and exits |
 
-### Choose your options
+### Components and third-party services
 
-Decide these before you start. The example overlay in the package is already set up for the default of each.
+Bito runs in your own Kubernetes cluster, in one namespace. The package includes its databases, and you provide the cluster and the services around it. No AWS service is fixed: each one depends on your cluster and your configuration.
 
-| Decision | Options | Default |
-|---|---|---|
-| Bedrock identity | EKS Pod Identity or IRSA | EKS Pod Identity |
-| Embeddings | Amazon Bedrock (Titan Text Embeddings V2), or a model in the cluster | Amazon Bedrock |
-| Secrets | AWS Secrets Manager, or Kubernetes Secrets you create yourself | Secrets Manager |
-| Ingress | Your ingress controller or your own route | Your ingress controller |
-| License | Fetched from your Bito License Server, or activated in the web app with a key from Bito | Activated in the web app |
-| First administrator | A named address, or the first person to sign in with an emailed code | A named address |
-| Email service | None, your SMTP relay, or SendGrid | None |
-| Images | Docker Hub, or your own registry | Docker Hub |
+Decide the options before you start. The example overlay in the package is already set up for the default of each. Expand a list for the details.
+
+<details>
+<summary><strong>Included in the package</strong>: MySQL, Redis, Apache Kafka and Qdrant</summary>
+
+The package runs these in your cluster. You don't install them, and you don't run a separate database service. You provide the storage and the capacity.
+
+| Component | Version | Required or optional | Used for | Default volume |
+|---|---|---|---|---|
+| MySQL | 8.4 | **Required** | The database of the Bito services: workspaces, users, rules and review history | 20 GiB |
+| Redis | 7.2 | **Required** | The cache and in-memory store of the Bito services | 10 GiB |
+| Apache Kafka | 4.3 | **Required** | Events between the Bito services | 30 GiB |
+| Qdrant | 1.15 | **Required** | The vector database of `adaptive-learning`, which learns from your team's feedback | 50 GiB: 10 GiB of data and 40 GiB of snapshots |
+| busybox | 1.36 | **Required** | Init containers only: a service waits for its databases, and Kafka prepares its data volume. No busybox pod stays running. | None |
+| Ollama with the `nomic-embed-text` model (`bitoai/ollama-nomic`) | 0.40.12 | Optional | Embeddings in the cluster. Only when you don't get the embeddings from Amazon Bedrock. | None |
+
+</details>
+
+<details>
+<summary><strong>What you provide</strong>: cluster, models, storage, secrets, ingress, registry and Git provider</summary>
+
+Every installation needs each item marked **Required**. Where a row has more than one option, the first is the default of the example overlay, which is the set-up of this repository's guide on Amazon EKS.
+
+| Need | Required or optional | Options | Used for |
+|---|---|---|---|
+| Kubernetes cluster | **Required** | Amazon EKS, or another Kubernetes cluster of version 1.28 or later | Runs the Bito services, the databases and the review Jobs |
+| Model provider | **Required** | Amazon Bedrock with Anthropic Claude models, which `llm-gateway` reaches with an IAM role through EKS Pod Identity (default) or IRSA. Or the Anthropic API, with an API key. | The models that review your code |
+| Embeddings | **Required** | Amazon Bedrock with Titan Text Embeddings V2, or Ollama in the cluster, which is included in the package | Finds duplicate review comments, and learns from your team's feedback |
+| Block storage | **Required** | Amazon EBS with the Amazon EBS CSI driver, or another ReadWriteOnce storage class | The volumes of MySQL, Redis, Kafka and Qdrant |
+| Shared storage | **Required** | Amazon EFS with the Amazon EFS CSI driver, another ReadWriteMany storage class, or the NFS provisioner included in the package | Review logs, cloned repositories, custom rules and review results |
+| Secret store | **Required** | AWS Secrets Manager with the External Secrets Operator 0.16.0 or later, or Kubernetes Secrets you create yourself | The credentials of the installation |
+| Ingress | **Required** | An ingress controller, such as the AWS Load Balancer Controller or ingress-nginx, or your own route | Routes `https://<HOST>` to the web app, the only service you expose |
+| DNS name and TLS certificate | **Required** | A DNS record for your host and a certificate for it, for example from ACM | The address your users open |
+| Container registry | **Required** | Docker Hub, or your own registry, such as Amazon ECR | The container images |
+| Git provider | **Required** | GitHub.com or GitHub Enterprise Server, GitLab.com or GitLab self-managed, Bitbucket Cloud or Bitbucket Data Center | The pull requests Bito reviews |
+| Email service | Optional | None (default), your SMTP relay, or SendGrid. With none, users sign in with a password, and the administrator gives each new member a temporary one. | Sign-in codes and invitations by email |
+| License server | Optional | None (default): you activate the license in the web app, with a key from Bito. Or your Bito License Server. | Gives the installation its license when it starts |
+
+With IRSA or Secrets Manager, the pods also call AWS STS.
+
+> **Note**
+> This repository's guide covers Amazon EKS with Amazon Bedrock, and Bito validated this release on that set-up: see [Validated configuration](docs/EKS_DEPLOYMENT_GUIDE.md#validated-configuration). For another cluster or another model provider, see the `README.md` in the package.
+
+</details>
+
+<details>
+<summary><strong>What to plan for</strong>: capacity, volumes, backups, network access and the first administrator</summary>
+
+| Topic | What to know |
+|---|---|
+| Capacity | The Bito services and their databases have a minimum that runs all the time. Reviews need capacity of their own: size it by your pull request volume. See [Cluster capacity](#cluster-capacity) and [Review capacity](#review-capacity). |
+| Database volumes | Set their sizes before the first deploy. They can't be changed afterwards. See [Volume sizes](docs/EKS_DEPLOYMENT_GUIDE.md#volume-sizes). |
+| Backups | The package doesn't take backups. Back up MySQL and Qdrant. See [Back up](docs/EKS_DEPLOYMENT_GUIDE.md#back-up). |
+| Network access | The outbound connections of the installation are in [Network access](#network-access). |
+| First administrator | Decide who it is before the first deploy: a named address (default), or the first person to sign in with an emailed code. See [First administrator](docs/EKS_DEPLOYMENT_GUIDE.md#first-administrator). |
+| Tools | The tools for your workstation are in [Tools on your workstation](#tools-on-your-workstation). |
+
+</details>
 
 * * *
 
