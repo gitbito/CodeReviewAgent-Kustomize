@@ -1144,6 +1144,16 @@ modelRescue=global.anthropic.claude-haiku-5-5
 modelGate=global.anthropic.claude-haiku-5-5
 ```
 
+#### Coordinator gate
+
+Before it posts, the review checks its findings again with the `modelGate` and `modelRescue` models, and drops the ones that don't hold up. This is on by default: fewer wrong comments, in exchange for more model calls and longer reviews. To turn it off for every review, add to `config.env` (`true` or `false` only):
+
+```bash
+coordinatorGateEnabled=false
+```
+
+A workspace changes it only with an explicit `gate_enabled` in its coordinator settings.
+
 #### Models for individual features
 
 You can give a feature its own model, for example a faster model for finding duplicate comments. Each key is in `config.env`, commented out. Uncomment it and set a model ID; left out, the feature uses its default.
@@ -1514,6 +1524,7 @@ The keys of your overlay's `config.env`.
 | `awsRegion` | placeholder | The Region of the cluster and the Secrets Manager secret |
 | `awsBedrockRegion` | placeholder | The Region Bito calls Bedrock in |
 | `awsRoleArn` | empty | The Bedrock role, with IRSA only ([Step 6](#step-6-grant-bedrock-access)) |
+| `coordinatorGateEnabled` | `true` | The review checks its findings again before posting them ([Coordinator gate](#coordinator-gate)). `false` turns it off. |
 | `egressAllowHosts` | empty | Private hosts Bito may reach, for a self-hosted Bito AI Architect: `host` or `*.suffix`, optionally with `:port`, comma-separated |
 | `secretsManagerArn` | empty | Leave empty |
 | `dedupeThresholdLow`, `dedupeThresholdHigh` | Set by the embeddings component: `0.22`, `0.52` on Bedrock; `0.77`, `0.87` in the cluster | How alike two review comments must be to count as duplicates. Each embeddings model needs its own values. Change only if Bito support asks. |
@@ -1698,8 +1709,9 @@ After you deploy:
 
 Also in this release:
 
+- **Coordinator gate on:** reviews now check their findings again before posting them, also on installations that didn't before. Reviews make more model calls and take longer. To keep it off, add `coordinatorGateEnabled=false` to `config.env` before you deploy ([Coordinator gate](#coordinator-gate)).
 - Five images change: `go-cra`, `auth-service`, `analytics`, `integration` and `web-ui`. With your own registry, copy the new tags first ([Container images](#container-images)).
-- Your overlay needs no change.
+- Your overlay needs no change, unless you keep the coordinator gate off.
 
 #### From 1.2.9
 

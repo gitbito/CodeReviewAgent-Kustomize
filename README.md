@@ -354,7 +354,7 @@ The package pulls its images from Docker Hub: Bito's from `docker.io/bitoai`, in
 | Change a setting | Edit `config.env` or a patch and run `scripts/kustomize-apply.sh` again |
 | Rotate a secret | Change it in Secrets Manager, copy it to the cluster, and restart what uses it. Changing `access-key-cache-signing-key` signs every user out once. See [Rotate a secret](docs/EKS_DEPLOYMENT_GUIDE.md#rotate-a-secret). |
 | Restore administrator access | `scripts/admin-recovery.sh --email <address> kustomize/overlays/<SITE>` |
-| Upgrade | Unpack the new package, copy your overlay into it, apply what `CHANGES.md` lists, and deploy. From 1.2.10, read [From 1.2.10](docs/EKS_DEPLOYMENT_GUIDE.md#from-1210) before you deploy: check the two required secret values, and connect your GitHub integrations again afterwards. From an older release, read every section under [Upgrade](docs/EKS_DEPLOYMENT_GUIDE.md#upgrade) back to yours. |
+| Upgrade | Unpack the new package, copy your overlay into it, apply what `CHANGES.md` lists, and deploy. From 1.2.10, read [From 1.2.10](docs/EKS_DEPLOYMENT_GUIDE.md#from-1210) before you deploy: check the two required secret values, decide whether to keep the coordinator gate on, and connect your GitHub integrations again afterwards. From an older release, read every section under [Upgrade](docs/EKS_DEPLOYMENT_GUIDE.md#upgrade) back to yours. |
 
 Renewing the license, backups and uninstalling are in [Day-2 operations](docs/EKS_DEPLOYMENT_GUIDE.md#day-2-operations).
 
