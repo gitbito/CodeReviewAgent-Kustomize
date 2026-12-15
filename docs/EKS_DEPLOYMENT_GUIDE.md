@@ -545,7 +545,7 @@ kubectl create secret generic auth-credentials -n bito \
 The CA key is named `smtp-ca.pem` in the Kubernetes Secret, and `smtp-ca-pem` as a property in Secrets Manager.
 
 > [!WARNING]
-> Never change `encryption-key`, `webhook-secret` or `mysql-root-password` after the first install. Bito encrypts stored Git tokens with the first, Git providers sign webhooks with the second, and the database depends on the third.
+> Never change `encryption-key`, `webhook-secret` or `mysql-root-password` after the first install. Bito encrypts stored Git tokens with the first, Git providers sign webhooks with the second (GitHub too, except a GitHub Enterprise App created from Bito's setup page), and the database depends on the third.
 
 ### Reference
 
@@ -554,10 +554,10 @@ The values in `bito-cra/platform`, and the Kubernetes Secret each one is copied 
 | Property | Kubernetes Secret | Value |
 |---|---|---|
 | `encryption-key` | `platform-secrets` | Generated. Never change it. |
-| `webhook-secret` | `platform-secrets` | Generated. Never change it. |
+| `webhook-secret` | `platform-secrets` | Generated. Git providers sign webhooks with it, GitHub included; a GitHub Enterprise App created from Bito's setup page keeps its own secret. Must not be empty. Never change it. |
 | `bitoai-embedding-key`, `auth-token` | `platform-secrets` | Empty, unless Bito gives you a value |
-| `internal-service-token` | `platform-secrets` | Generated. integration-service sends it to auth-service to fetch a user's Bito key. |
-| `access-key-cache-signing-key` | `platform-secrets` | Generated. auth-service signs the API access keys it caches with it, and analytics checks the signature. |
+| `internal-service-token` | `platform-secrets` | Generated. Required. integration-service sends it to auth-service to fetch a user's Bito key. |
+| `access-key-cache-signing-key` | `platform-secrets` | Generated. Required, at least 32 characters. auth-service signs the API access keys it caches with it, and user sessions with a key derived from it; analytics and integration-service check them. Changing it signs every user out once. |
 | `anthropic-api-key`, `openai-api-key`, `xai-api-key` | `llm-credentials` | Empty: Bedrock is reached through the IAM role |
 | `mysql-root-password` | `platform-chart-mysql-users` | Generated. Never change it. |
 | `replication-password`, `auth-service-password`, `adaptive-learning-password`, `quality-mgr-password`, `integration-password` | `platform-chart-mysql-users` | Generated |
@@ -1144,6 +1144,16 @@ modelRescue=global.anthropic.claude-haiku-5-5
 modelGate=global.anthropic.claude-haiku-5-5
 ```
 
+#### Coordinator gate
+
+Before it posts, the review checks its findings again with the `modelGate` and `modelRescue` models, and drops the ones that don't hold up. This is on by default: fewer wrong comments, in exchange for more model calls and longer reviews. To turn it off for every review, add to `config.env` (`true` or `false` only):
+
+```bash
+coordinatorGateEnabled=false
+```
+
+A workspace changes it only with an explicit `gate_enabled` in its coordinator settings.
+
 #### Models for individual features
 
 You can give a feature its own model, for example a faster model for finding duplicate comments. Each key is in `config.env`, commented out. Uncomment it and set a model ID; left out, the feature uses its default.
@@ -1514,6 +1524,7 @@ The keys of your overlay's `config.env`.
 | `awsRegion` | placeholder | The Region of the cluster and the Secrets Manager secret |
 | `awsBedrockRegion` | placeholder | The Region Bito calls Bedrock in |
 | `awsRoleArn` | empty | The Bedrock role, with IRSA only ([Step 6](#step-6-grant-bedrock-access)) |
+| `coordinatorGateEnabled` | `true` | The review checks its findings again before posting them ([Coordinator gate](#coordinator-gate)). `false` turns it off. |
 | `egressAllowHosts` | empty | Private hosts Bito may reach, for a self-hosted Bito AI Architect: `host` or `*.suffix`, optionally with `:port`, comma-separated |
 | `secretsManagerArn` | empty | Leave empty |
 | `dedupeThresholdLow`, `dedupeThresholdHigh` | Set by the embeddings component: `0.22`, `0.52` on Bedrock; `0.77`, `0.87` in the cluster | How alike two review comments must be to count as duplicates. Each embeddings model needs its own values. Change only if Bito support asks. |
@@ -1570,6 +1581,7 @@ kubectl -n bito annotate externalsecret <name> force-sync="$(date +%s)" --overwr
 | A database password (not `mysql-root-password`) | Copy `platform-chart-mysql-users`, deploy again so the database takes the new password, then restart the services that use it. Restarting first locks them out of the database. |
 | `license-server-access-key` | Copy `license-server-access`, then `kubectl -n bito rollout restart deployment/auth-service` |
 | SMTP login, CA or SendGrid key | Copy `auth-credentials`. Bito uses the new value within a minute or two, without a restart. |
+| `access-key-cache-signing-key` | Copy `platform-secrets`, then restart auth-service, analytics and integration-service together: `kubectl -n bito rollout restart deployment/auth-service deployment/analytics deployment/integration-service`. Every user is signed out once. |
 | Any other value | Copy its Secret, then restart the services that use it with `kubectl -n bito rollout restart deployment/<name>` |
 
 > [!WARNING]
@@ -1639,9 +1651,73 @@ Before the end date, administrators see a notice. After it, a grace period follo
 
 An upgrade removes nothing: if a release no longer includes an object, delete it yourself.
 
+#### From 1.2.10
+
+Release 1.2.11 makes two values of the secret required: `internal-service-token` and `access-key-cache-signing-key`, which must be at least 32 characters. Without `internal-service-token`, auth-service and integration-service don't start. Without `access-key-cache-signing-key`, auth-service, analytics and integration-service don't start. If you installed or upgraded to 1.2.10 with this guide's commands or `gen-secrets.sh`, both already qualify.
+
+With Secrets Manager:
+
+1. From the new package, write the values your installation runs with to a file. The script adds a missing value, and replaces an `access-key-cache-signing-key` shorter than 32 characters:
+
+   ```bash
+   scripts/gen-secrets.sh --aws-secret bito-cra-platform.json --from-cluster bito
+   ```
+
+2. Load the file into `bito-cra/platform`, then delete it:
+
+   ```bash
+   aws secretsmanager put-secret-value --region <REGION> --secret-id bito-cra/platform \
+     --secret-string file://bito-cra-platform.json
+   shred -u bito-cra-platform.json 2>/dev/null || rm -P bito-cra-platform.json
+   ```
+
+3. Copy the new values into the cluster now. Otherwise they arrive with the next hourly sync, after the deploy:
+
+   ```bash
+   kubectl -n bito annotate externalsecret platform-secrets force-sync="$(date +%s)" --overwrite
+   ```
+
+4. Deploy from the new package.
+
+With Secrets you create yourself, check the length of both keys:
+
+```bash
+for k in internal-service-token access-key-cache-signing-key; do
+  printf '%s: ' "$k"
+  kubectl -n bito get secret platform-secrets -o jsonpath="{.data.$k}" | base64 -d | tr -d '[:space:]' | wc -c
+done
+```
+
+If `internal-service-token` prints 0, add it:
+
+```bash
+kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{\"internal-service-token\":\"$(openssl rand -hex 24)\"}}"
+```
+
+If `access-key-cache-signing-key` prints less than 32, set a new one:
+
+```bash
+kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{\"access-key-cache-signing-key\":\"$(openssl rand -hex 32)\"}}"
+```
+
+Then deploy from the new package.
+
+After you deploy:
+
+- **Everyone signs in again:** the upgrade signs every user out once, and sign-in codes not used yet stop working. Upgrade when no reviews are running: a review that starts while the services restart can fail.
+- **GitHub:** Bito needs to create the GitHub webhooks again. Disconnecting a GitHub integration removes its repositories' review settings, so note them first. Then, for each GitHub integration connected with a token, disconnect it in Bito, connect it again, turn its repositories back on and re-apply their review settings. Saving a repository again isn't enough. If you added a GitHub.com App yourself, set its webhook secret on GitHub to your `webhook-secret` value. A GitHub Enterprise App created from Bito's setup page needs no change. Other Git providers need no change.
+
+Also in this release:
+
+- **Coordinator gate on:** reviews now check their findings again before posting them, also on installations that didn't before. Reviews make more model calls and take longer. To keep it off, add `coordinatorGateEnabled=false` to `config.env` before you deploy ([Coordinator gate](#coordinator-gate)).
+- Five images change: `go-cra`, `auth-service`, `analytics`, `integration` and `web-ui`. With your own registry, copy the new tags first ([Container images](#container-images)).
+- Your overlay needs no change, unless you keep the coordinator gate off.
+
 #### From 1.2.9
 
-Release 1.2.10 adds two values to the secret: `internal-service-token` and `access-key-cache-signing-key`. Add both before you deploy. Each one is a random string, and no stored data depends on it.
+Do these steps, then the steps under [From 1.2.10](#from-1210).
+
+Release 1.2.10 adds two values to the secret: `internal-service-token` and `access-key-cache-signing-key`. Add both before you deploy. Each one is a random string. Changing `access-key-cache-signing-key` later signs every user out once.
 
 With Secrets Manager:
 
@@ -1670,7 +1746,7 @@ kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{
 kubectl patch secret platform-secrets -n bito --type merge -p "{\"stringData\":{\"access-key-cache-signing-key\":\"$(openssl rand -hex 32)\"}}"
 ```
 
-The deploy doesn't report these two keys as missing. Without `internal-service-token`, integration-service can't fetch the Bito keys of your integrations. Without `access-key-cache-signing-key`, API access keys still work, but analytics asks auth-service on every API call.
+From 1.2.11 both keys are required. Without `internal-service-token`, auth-service and integration-service don't start. Without `access-key-cache-signing-key`, auth-service, analytics and integration-service don't start.
 
 Also in this release:
 
@@ -1756,7 +1832,8 @@ Find the symptom, check the likely cause, and use the command or page in the las
 | ExternalSecret not ready: `secret does not exist at provider` | Wrong secret name or Region | `kubectl -n bito describe externalsecret <name>` |
 | ExternalSecret not ready: access denied | The role ARN, its trust policy (`system:serviceaccount:bito:bito-external-secrets`) or its permission policy | The same command, and the operator's log |
 | A Secret is missing keys | A property is missing from `bito-cra/platform` | [Step 3, Reference](#step-3-provide-secrets) |
-| Pods in `CreateContainerConfigError` | A Secret or key is missing | `kubectl -n bito describe pod <pod>` |
+| Pods in `CreateContainerConfigError` | A Secret or key is missing, for example `internal-service-token` or `access-key-cache-signing-key` | `kubectl -n bito describe pod <pod>`; [Step 3, Reference](#step-3-provide-secrets) |
+| auth-service, analytics or integration-service restarts with `session signing secret is missing or too short` | `access-key-cache-signing-key` is shorter than 32 characters | [From 1.2.10](#from-1210) |
 | The overlay stops building after you set review placement | The tolerations value is in double quotes | [Node placement](#node-placement) |
 
 ### Storage
@@ -1783,6 +1860,7 @@ Find the symptom, check the likely cause, and use the command or page in the las
 |---|---|---|
 | A review Job stays Pending | Its node selector or tolerations match no node | `kubectl -n bito describe pod -l job-name=cra-review-<id>` |
 | No review when a pull request opens | Your Git server can't reach `integrationBaseUrl`, or the ingress rejects large webhooks | Your ingress controller's log; [Step 5](#step-5-configure-ingress) |
+| No review for GitHub pull requests after upgrading to 1.2.11 | The GitHub integration wasn't connected again after the upgrade | [From 1.2.10](#from-1210) |
 
 ### License and sign-in
 
